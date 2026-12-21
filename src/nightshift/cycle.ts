@@ -1,8 +1,10 @@
-import { existsSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { localTimestamp } from "./logger.js";
 import { join } from "node:path";
 import type { TestRunResult } from "../agent/suite-runner.js";
 import {
   buildCycleReport,
+  runFolderName,
   writeCycleReport,
   type CycleEnd,
   type CycleRecord,
@@ -107,8 +109,18 @@ async function scan(options: CycleOptions, label: string): Promise<SonarSnapshot
  */
 export async function runCycle(options: CycleOptions): Promise<CycleResult> {
   const now = options.now ?? (() => new Date());
-  const log = options.log ?? (() => {});
   const start = now();
+  // Every progress line also goes to runs/<timestamp>/live.log, so a stall shows while it happens.
+  const dir = join(options.root, "runs", runFolderName(start));
+  mkdirSync(dir, { recursive: true });
+  const liveLog = join(dir, "live.log");
+  let loopTag = "";
+  const log = (message: string) => {
+    const line = `${loopTag}${message}`;
+    appendFileSync(liveLog, `${localTimestamp(now())} ${line}\n`);
+    options.log?.(line);
+  };
+  log(`Live log: ${liveLog}`);
   const files = [...new Set(options.manifest.reverted.flatMap((bug) => bug.filesReverted))];
   const filesBefore = readFiles(options.target.root, files);
   const sonarBefore = await scan(options, "before");
@@ -123,6 +135,7 @@ export async function runCycle(options: CycleOptions): Promise<CycleResult> {
       endedBy = "time_cap";
       break;
     }
+    loopTag = `[loop ${index}] `;
     log(`Loop ${index} starting.`);
     const loopStart = now().toISOString();
     let state: RunState;
@@ -173,6 +186,8 @@ export async function runCycle(options: CycleOptions): Promise<CycleResult> {
     }
   }
 
+  loopTag = "";
+  log(`Cycle ended: ${endedBy} after ${loops.length} loop(s).`);
   const filesAfter = readFiles(options.target.root, files);
   const changed = files.some((file) => filesBefore[file] !== filesAfter[file]);
   const sonarAfter = changed ? await scan(options, "after") : sonarBefore;
@@ -193,7 +208,7 @@ export async function runCycle(options: CycleOptions): Promise<CycleResult> {
     filesAfter,
   };
   const report = buildCycleReport(record);
-  const dir = writeCycleReport(options.root, report);
+  writeCycleReport(options.root, report);
   log(`Morning report: ${join(dir, "report.md")}`);
   return { record, report, dir };
 }

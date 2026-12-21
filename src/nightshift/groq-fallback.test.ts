@@ -89,6 +89,41 @@ test("a per-day 429 from Groq also switches models; other errors do not", async 
   assert.deepEqual(broken.calls, ["openai/gpt-oss-120b"]);
 });
 
+test("a 429 asking for a wait over 60s switches models at once instead of sleeping", async () => {
+  const sleeps: number[] = [];
+  const long = () => Object.assign(new Error("Rate limit reached"), { status: 429, retryAfterMs: 869_000 });
+  const { calls, makeProvider } = fakeModels({ "qwen/qwen3.8-27b": long });
+  const pool = new ModelPool({
+    models: ["qwen/qwen3.8-27b", "openai/gpt-oss-20b"],
+    limits: LIMITS,
+    makeProvider,
+    sleep: async (ms) => {
+      sleeps.push(ms);
+    },
+  });
+
+  const response = await pool.provider().generate({ messages: [] } as never);
+
+  assert.equal(response.content, "answer from openai/gpt-oss-20b");
+  assert.deepEqual(calls, ["qwen/qwen3.8-27b", "openai/gpt-oss-20b"]);
+  assert.deepEqual(sleeps, [], "no 14-minute sleep");
+});
+
+test("a usage file that cannot be saved does not fail the model call", async () => {
+  const messages: string[] = [];
+  const { makeProvider } = fakeModels();
+  const pool = new ModelPool({
+    models: ["model-a"],
+    limits: LIMITS,
+    makeProvider,
+    usageDir: join(makeFixtureRoot({ "blocked": "a file, not a folder" }), "blocked"),
+    log: (m) => messages.push(m),
+  });
+  const response = await pool.provider().generate({ messages: [] } as never);
+  assert.equal(response.content, "answer from model-a");
+  assert.match(messages.join("\n"), /could not save Groq usage/);
+});
+
 test("when every model is out of budget the last refusal is thrown", async () => {
   const { makeProvider } = fakeModels();
   const pool = new ModelPool({ models: ["a", "b"], limits: { ...LIMITS, rpd: 1 }, makeProvider });

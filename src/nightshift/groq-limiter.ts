@@ -104,7 +104,8 @@ export class RateLimiter {
   }
 
   async sleep(ms: number): Promise<void> {
-    await (this.options.sleep ?? ((wait: number) => delay(wait)))(ms);
+    // An unreferenced timer, so a wait left behind by a timed-out step never keeps the process alive.
+    await (this.options.sleep ?? ((wait: number) => delay(wait, undefined, { ref: false })))(ms);
   }
 
   private window(ms: number) {
@@ -117,8 +118,14 @@ export class RateLimiter {
     };
   }
 
+  /** Saving usage must never fail a model call: a failed write is logged and retried next time. */
   private save(): void {
-    if (this.options.file) writeJsonAtomic(this.options.file, { calls: this.calls });
+    if (!this.options.file) return;
+    try {
+      writeJsonAtomic(this.options.file, { calls: this.calls });
+    } catch (error) {
+      this.log(`could not save Groq usage to ${this.options.file}: ${error instanceof Error ? error.message : error}`);
+    }
   }
 
   /** Usage in the last 24 hours, for the report. */
@@ -243,6 +250,13 @@ export function rateLimitWait(error: unknown, attempt: number): number | undefin
 }
 
 export const MAX_RATE_LIMIT_RETRIES = 3;
+/** The longest retry-after the limiter sleeps through; a longer one is treated as a daily limit. */
+export const MAX_RETRY_WAIT_MS = 60_000;
+
+/** A 429 whose retry-after is longer than MAX_RETRY_WAIT_MS. */
+export class LongRateLimitError extends Error {
+  override name = "LongRateLimitError";
+}
 
 /**
  * Wraps a model provider so every call goes through the limiter and a 429 is retried after the
@@ -270,6 +284,14 @@ export function limitProvider(provider: ModelProvider, limiter: RateLimiter): Mo
         const wait = rateLimitWait(error, attempt);
         if (wait === undefined) throw error;
         limiter.stats.rateLimitErrors++;
+        if (wait > MAX_RETRY_WAIT_MS) {
+          // Groq only asks for waits this long when a long-window (daily) limit is hit: give up now
+          // so the caller can switch models instead of sleeping for many minutes.
+          limiter.log(
+            `Groq rate limit (429) asks to wait ${(wait / 1000).toFixed(0)}s, over the ${MAX_RETRY_WAIT_MS / 1000}s cap; not waiting`,
+          );
+          throw new LongRateLimitError(`Groq asked to wait ${Math.round(wait / 1000)}s`, { cause: error });
+        }
         if (attempt >= MAX_RATE_LIMIT_RETRIES) {
           limiter.log(`Groq rate limit (429): giving up after ${MAX_RATE_LIMIT_RETRIES} retries`);
           throw error;

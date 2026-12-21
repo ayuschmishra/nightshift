@@ -2,7 +2,13 @@ import { copyFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import type { ModelProvider } from "@future-agi/omega-core";
 import type { GroqModelUsage } from "./cycle-report.js";
-import { BudgetExhaustedError, RateLimiter, limitProvider, type RateLimits } from "./groq-limiter.js";
+import {
+  BudgetExhaustedError,
+  LongRateLimitError,
+  RateLimiter,
+  limitProvider,
+  type RateLimits,
+} from "./groq-limiter.js";
 
 /** Groq models Omega falls back through, in order, when one reaches its daily limit. */
 export const GROQ_FALLBACK_MODELS = ["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b"] as const;
@@ -15,7 +21,7 @@ export function fallbackOrder(first: string): string[] {
 
 /** True for a Groq error that means a daily limit, which waiting a minute will not clear. */
 export function isDailyLimitError(error: unknown): boolean {
-  if (error instanceof BudgetExhaustedError) return true;
+  if (error instanceof BudgetExhaustedError || error instanceof LongRateLimitError) return true;
   let current: unknown = error;
   for (let depth = 0; current && depth < 4; depth++) {
     const text = current instanceof Error ? current.message : String(current);

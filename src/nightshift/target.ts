@@ -105,7 +105,8 @@ export function repairRulesFor(target: Target): RepairRules {
 }
 
 const MAX_OUTPUT_CHARS = 8000;
-const TEST_TIMEOUT_MS = 30 * 60 * 1000;
+/** The longest a target test run may take before it is stopped and reported as failed. */
+export const TEST_TIMEOUT_MS = 5 * 60 * 1000;
 
 /**
  * Keeps every failing-test line, each failing test's details (message and first stack lines),
@@ -135,7 +136,13 @@ export function runTargetTests(target: Target, branchOf?: (root: string) => stri
     maxBuffer: 64 * 1024 * 1024,
     timeout: TEST_TIMEOUT_MS,
   });
-  const combined = `${child.stdout ?? ""}${child.stderr ?? ""}${child.error ? `\n${child.error.message}` : ""}`;
-  const exitCode = child.status ?? 1;
+  const timedOut = (child.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT";
+  const note = timedOut
+    ? `\nTest run timed out after ${TEST_TIMEOUT_MS / 60_000} min and was stopped.`
+    : child.error
+      ? `\n${child.error.message}`
+      : "";
+  const combined = `${child.stdout ?? ""}${child.stderr ?? ""}${note}`;
+  const exitCode = timedOut ? 124 : (child.status ?? 1);
   return { exitCode, passed: exitCode === 0, files: [], output: condenseOutput(combined) };
 }

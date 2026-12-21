@@ -36,7 +36,8 @@ export type RepairResult =
       reasons: string[];
     };
 
-const TIRION_TIMEOUT_SECONDS = 900;
+/** Tirion's own --timeout for a repair; the process is killed 30s after it if still running. */
+export const TIRION_TIMEOUT_SECONDS = 600;
 
 function childEnv(): NodeJS.ProcessEnv {
   // A parent node --test sets NODE_TEST_CONTEXT; a child that inherits it misreports its tests.
@@ -86,12 +87,19 @@ export const runTirionHeadless: TirionRunner = ({ root, prompt }) => {
       cwd: root,
       encoding: "utf8",
       env: childEnv(),
-      timeout: (TIRION_TIMEOUT_SECONDS + 60) * 1000,
+      timeout: (TIRION_TIMEOUT_SECONDS + 30) * 1000,
       maxBuffer: 16 * 1024 * 1024,
     },
   );
   if (child.error) {
-    return { exitCode: 1, answer: "", stderr: `Could not run ${bin}: ${child.error.message}` };
+    const timedOut = (child.error as NodeJS.ErrnoException).code === "ETIMEDOUT";
+    return {
+      exitCode: timedOut ? 124 : 1,
+      answer: child.stdout ?? "",
+      stderr: timedOut
+        ? `Tirion timed out after ${TIRION_TIMEOUT_SECONDS}s and was stopped`
+        : `Could not run ${bin}: ${child.error.message}`,
+    };
   }
   return { exitCode: child.status ?? 1, answer: child.stdout ?? "", stderr: child.stderr ?? "" };
 };

@@ -54,6 +54,8 @@ export type NightshiftDeps = {
   /** Why `sonar` is absent, for the report. */
   sonarUnavailable?: string;
   now: () => Date;
+  /** Overrides ANALYZE_TIMEOUT_MS (tests use a short one). */
+  analyzeTimeoutMs?: number;
   /** The repository the tests, diagnosis and repair work on; defaults to the nightshift root. */
   workRoot?: string;
   /** Folders and files (relative to workRoot) checked for changes during a repair; default ["src"]. */
@@ -67,6 +69,32 @@ export type NightshiftDeps = {
 export type NightshiftResult =
   | { status: "busy"; holder: LockInfo }
   | { status: "done"; state: RunState; reportPath: string };
+
+/** The longest the Omega diagnosis may take before the repair goes ahead without it. */
+export const ANALYZE_TIMEOUT_MS = 5 * 60_000;
+
+/** What each step is called in progress lines. */
+export const STEP_LABELS: Record<StepName, string> = {
+  baseline: "test",
+  analyze: "diagnose",
+  repair: "repair",
+  verify: "verify",
+  sonar: "sonar",
+};
+
+/** Rejects when `promise` takes longer than `ms`; the timer never keeps the process alive. */
+export async function withTimeout<T>(promise: Promise<T>, ms: number, what: string): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${what} timed out after ${Math.round(ms / 1000)}s`)), ms);
+    timer.unref();
+  });
+  try {
+    return await Promise.race([promise, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /** A step left running by a crash is retried until it has been started this many times. */
 export const MAX_STEP_ATTEMPTS = 3;
@@ -231,7 +259,11 @@ const STEPS: Record<StepName, (ctx: StepContext) => Promise<StepOutcome>> = {
     if (!failure) return { status: "skipped", note: "the tests passed" };
     if (!deps.analyze) return { status: "skipped", note: "no Omega model configured (set OMEGA_MODEL)" };
     try {
-      const answer = await deps.analyze(root, failure);
+      const answer = await withTimeout(
+        deps.analyze(root, failure),
+        deps.analyzeTimeoutMs ?? ANALYZE_TIMEOUT_MS,
+        "Omega diagnosis",
+      );
       const result: AnalyzeStepResult = typeof answer === "string" ? { analysis: answer } : answer;
       return { status: "done", result };
     } catch (error) {
@@ -331,7 +363,7 @@ export async function runNightshift(
       step.startedAt = stamp();
       delete step.error;
       save();
-      log(`Step ${name} (attempt ${step.attempts})...`);
+      log(`Step ${name} [${STEP_LABELS[name]}] (attempt ${step.attempts})...`);
       try {
         const outcome = await STEPS[name]({ root, deps, state: current, step, save });
         step.status = outcome.status;

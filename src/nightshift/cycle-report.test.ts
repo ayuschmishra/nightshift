@@ -245,6 +245,33 @@ test("a live-style cycle fixes one bug per loop, ends done and writes report.md 
   assert.ok(existsSync(join(dir, "report.md")));
   assert.equal(JSON.parse(readFileSync(join(dir, "report.json"), "utf8")).bugs[1].verdict, "match");
   assert.match(dir, /runs[\\/]\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d$/);
+  const live = readFileSync(join(dir, "live.log"), "utf8");
+  assert.match(live, /\[loop 1\] Loop 1 starting\./);
+  assert.match(live, /\[loop 1\] Step analyze \[diagnose\] \(attempt 1\)/);
+  assert.match(live, /\[loop 2\] Step repair \[repair\] \(attempt 1\)/);
+  assert.match(live, /\[loop 2\] Step verify \[verify\] \(attempt 1\)/);
+  assert.match(live, /Cycle ended: done after 2 loop\(s\)\./);
+});
+
+test("a diagnosis that takes too long is cut off and the repair still runs", async () => {
+  const { home, target } = kyRepo();
+  let tirionRuns = 0;
+  const { report } = await runCycle({
+    root: home,
+    target,
+    manifest: MANIFEST,
+    timeCapMs: 0,
+    depsFor: () => ({
+      ...fakeDeps(target, () => {
+        tirionRuns++;
+        return { exitCode: 0, answer: "", stderr: "" };
+      }),
+      analyze: () => new Promise(() => {}),
+      analyzeTimeoutMs: 50,
+    }),
+  });
+  assert.equal(tirionRuns, 1);
+  assert.match(report.groq.diagnosedBy[0], /Omega diagnosis timed out after 0s/);
 });
 
 test("a cycle where Tirion never changes anything stops as stuck after 3 loops", async () => {
