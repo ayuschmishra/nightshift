@@ -9,8 +9,7 @@
       "organization": "ayuschmishra",
       "projectKey": "ayuschmishra_ky",
       "sources": "source",
-      "tests": "test,test-d",
-      "branch": "nightshift-target"
+      "tests": "test,test-d"
     }
   }
 }
