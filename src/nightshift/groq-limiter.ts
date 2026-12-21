@@ -105,8 +105,9 @@ export class RateLimiter {
   }
 
   async sleep(ms: number): Promise<void> {
-    // An unreferenced timer, so a wait left behind by a timed-out step never keeps the process alive.
-    await (this.options.sleep ?? ((wait: number) => delay(wait, undefined, { ref: false })))(ms);
+    // A referenced timer: while a call waits for its slot nothing else may be pending, and an
+    // unreferenced timer then lets Node exit mid-wait (exit 13, "unsettled top-level await").
+    await (this.options.sleep ?? ((wait: number) => delay(wait)))(ms);
   }
 
   private window(ms: number) {

@@ -82,12 +82,14 @@ export const STEP_LABELS: Record<StepName, string> = {
   sonar: "sonar",
 };
 
-/** Rejects when `promise` takes longer than `ms`; the timer never keeps the process alive. */
+/**
+ * Rejects when `promise` takes longer than `ms`. The timer is referenced, so the timeout still
+ * fires when the step's work holds nothing that keeps Node alive; it is cleared once either settles.
+ */
 export async function withTimeout<T>(promise: Promise<T>, ms: number, what: string): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error(`${what} timed out after ${Math.round(ms / 1000)}s`)), ms);
-    timer.unref();
   });
   try {
     return await Promise.race([promise, timeout]);
