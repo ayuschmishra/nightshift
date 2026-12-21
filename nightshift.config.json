@@ -4,6 +4,13 @@
     "branch": "nightshift-target",
     "testCommand": "npx ava --concurrency=2 \"test/**\" \"!test/browser.ts\"",
     "sourceDirs": ["source"],
-    "protectedPaths": ["test/", "test-d/", "package.json", "package-lock.json", "tsconfig.json", "tsconfig.dist.json", "tsconfig.test.json"]
+    "protectedPaths": ["test/", "test-d/", "package.json", "package-lock.json", "tsconfig.json", "tsconfig.dist.json", "tsconfig.test.json"],
+    "sonar": {
+      "organization": "ayuschmishra",
+      "projectKey": "ayuschmishra_ky",
+      "sources": "source",
+      "tests": "test,test-d",
+      "branch": "nightshift-target"
+    }
   }
 }

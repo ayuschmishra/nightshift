@@ -44,6 +44,22 @@ export type SonarSnapshot =
   | { status: "ok"; qualityGate: string; bugs?: string; codeSmells?: string; vulnerabilities?: string; dashboardUrl?: string }
   | { status: "skipped" | "failed"; reason: string };
 
+/** The report's view of a SonarQube analysis. */
+export function toSonarSnapshot(result: {
+  qualityGate: string;
+  measures: Record<string, string>;
+  dashboardUrl: string;
+}): SonarSnapshot {
+  return {
+    status: "ok",
+    qualityGate: result.qualityGate,
+    bugs: result.measures.bugs,
+    codeSmells: result.measures.code_smells,
+    vulnerabilities: result.measures.vulnerabilities,
+    dashboardUrl: result.dashboardUrl,
+  };
+}
+
 export type GroqModelUsage = { model: string; requests: number; tokens: number; refused: number };
 
 export type CycleEnd = "done" | "stuck" | "time_cap" | "error";

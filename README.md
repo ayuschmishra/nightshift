@@ -88,6 +88,9 @@ reruns the tests after each repair.
 | `npm run nightshift -- report` | Print the latest pass's report |
 | `npm run nightshift -- status` | Show the latest pass's progress and lock |
 | `npm run sonar` | Run only the SonarQube Cloud analysis and print the quality gate |
+| `node dist/nightshift/cli.js sonar --target` | Scan the target repo as its own SonarQube project (`target.sonar` in `nightshift.config.json`) |
+| `node dist/nightshift/cli.js groq-status` | Each Groq model's last-24h use and when its budget frees up |
+| `node dist/nightshift/cli.js cycle --minutes 30` | Live repair cycle against the target; writes `runs/<timestamp>/report.md`, `report.json` and `live.log` |
 | `npm run agent` | Run only the Omega failure analyst |
 | `npm run repair` | Run only the Tirion repair agent |
 

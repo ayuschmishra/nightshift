@@ -23,7 +23,8 @@ export function debuggerInstructions(dirs: readonly string[] = ["src"]): string 
     "1. Always call run_tests first.",
     "2. If every test passes, say so and stop.",
     "3. Otherwise read the failing test and the code it exercises with read_file.",
-    `   You can read files under ${list}.`,
+    `   You can read files under ${list}. Read only the relevant part: pass around (a function`,
+    "   name or a word from the assertion) rather than reading whole files.",
     "4. Answer with: the failing test name, expected vs actual values, the root cause",
     "   with file and line, and the minimal fix. Do not claim to have changed any file.",
   ].join("\n");
@@ -37,6 +38,64 @@ export type DebuggerOptions = {
   /** Folders under the root that read_file may read. Defaults to ["src"]. */
   readableDirs?: readonly string[];
 };
+
+/** A file this short is returned whole by read_file. */
+export const WHOLE_FILE_LINES = 120;
+/** The most lines one read_file call returns from a longer file. */
+export const MAX_SNIPPET_LINES = 80;
+const AROUND_CONTEXT = 20;
+
+export type SnippetOptions = { around?: string; startLine?: number; endLine?: number };
+
+/**
+ * A relevant part of a source file, numbered: lines startLine..endLine, or about 20 lines either
+ * side of up to three lines containing `around`, or the whole file when it is short. Never more
+ * than MAX_SNIPPET_LINES lines from a long file, so a model request stays small.
+ */
+export function readSourceSnippet(
+  root: string,
+  path: string,
+  dirs: readonly string[] = ["src"],
+  options: SnippetOptions = {},
+): string {
+  const lines = readSourceFile(root, path, dirs).split("\n");
+  const total = lines.length;
+  const range = (from: number, to: number) => lines.slice(Math.max(0, from), Math.min(total, to)).join("\n");
+  if (options.startLine !== undefined) {
+    const start = Math.max(1, Math.floor(options.startLine));
+    const end = Math.min(options.endLine ?? start + MAX_SNIPPET_LINES - 1, start + MAX_SNIPPET_LINES - 1);
+    return `${range(start - 1, end)}\n(${path}: lines ${start}-${Math.min(end, total)} of ${total})`;
+  }
+  if (options.around) {
+    const needle = options.around.toLowerCase();
+    const hits: number[] = [];
+    for (let i = 0; i < total && hits.length < 3; i++) {
+      if (lines[i].toLowerCase().includes(needle)) hits.push(i);
+    }
+    if (hits.length === 0) {
+      return `(no line of ${path} contains "${options.around}"; first 40 of ${total} lines follow)\n${range(0, 40)}`;
+    }
+    const kept = new Set<number>();
+    for (const hit of hits) {
+      for (let i = hit - AROUND_CONTEXT; i <= hit + AROUND_CONTEXT; i++) {
+        if (i >= 0 && i < total && kept.size < MAX_SNIPPET_LINES) kept.add(i);
+      }
+    }
+    const out: string[] = [];
+    let previous = -2;
+    for (const i of [...kept].sort((a, b) => a - b)) {
+      if (i !== previous + 1 && out.length > 0) out.push("...");
+      out.push(lines[i]);
+      previous = i;
+    }
+    return `${out.join("\n")}\n(${path}: ${total} lines; showing lines around "${options.around}")`;
+  }
+  if (total <= WHOLE_FILE_LINES) return lines.join("\n");
+  return (
+    `${range(0, 60)}\n(${path} has ${total} lines; first 60 shown. ` +
+    "Pass around (a word to find) or startLine/endLine to read the relevant part.)"
+  );
+}
 
 /** Reads a file under one of `dirs` with line numbers; refuses any other path. */
 export function readSourceFile(root: string, path: string, dirs: readonly string[] = ["src"]): string {
@@ -70,11 +129,22 @@ export function createDebuggerTools(options: DebuggerOptions = {}) {
   const readFileTool = tool({
     name: "read_file",
     description:
-      `Read a project file under ${dirs.map((dir) => `${dir}/`).join(", ")} (for example ${example}), returned with line numbers.`,
-    inputSchema: { path: "string" },
-    execute: ({ path }: { path: string }) => ({
+      `Read part of a project file under ${dirs.map((dir) => `${dir}/`).join(", ")} (for example ${example}), ` +
+      `with line numbers. Files over ${WHOLE_FILE_LINES} lines return at most ${MAX_SNIPPET_LINES} lines: ` +
+      "pass around (a function name or a word from the failing test) or startLine/endLine.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        path: { type: "string", description: "File path relative to the project root." },
+        around: { type: "string", description: "Show the lines around those containing this text." },
+        startLine: { type: "number", description: "First line to show (1-based)." },
+        endLine: { type: "number", description: "Last line to show." },
+      },
+      required: ["path"],
+    },
+    execute: ({ path, around, startLine, endLine }: { path: string } & SnippetOptions) => ({
       path,
-      content: readSourceFile(root, join(path), dirs),
+      content: readSourceSnippet(root, join(path), dirs, { around, startLine, endLine }),
     }),
   });
 

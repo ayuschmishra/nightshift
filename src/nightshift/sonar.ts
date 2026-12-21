@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 
 export const SONAR_METRICS = [
@@ -18,7 +19,66 @@ export type SonarConfig = {
   organization: string;
   projectKey: string;
   token: string;
+  /** Where the scanner writes .scannerwork; defaults to <root>/.scannerwork. */
+  workDir?: string;
+  /** Analysis properties passed as -Dkey=value (used when the project has no sonar-project.properties). */
+  properties?: Record<string, string>;
+  /** Branch the analysis belongs to; measures are read for it. */
+  branch?: string;
+  /** Generate node --test coverage first (nightshift's own project); default true. */
+  coverage?: boolean;
 };
+
+/** SonarQube settings for a target repo, from nightshift.config.json's target.sonar. */
+export type TargetSonarSettings = {
+  organization: string;
+  projectKey: string;
+  sources?: string;
+  tests?: string;
+  exclusions?: string;
+  branch?: string;
+  hostUrl?: string;
+};
+
+/** The scanner command line for a config: one -D argument per property. */
+export function scannerArgs(config: SonarConfig): string[] {
+  const props: Record<string, string> = { ...config.properties };
+  if (config.properties) {
+    props["sonar.organization"] = config.organization;
+    props["sonar.projectKey"] = config.projectKey;
+  }
+  if (config.workDir) props["sonar.working.directory"] = config.workDir;
+  if (config.branch) props["sonar.branch.name"] = config.branch;
+  return Object.entries(props).map(([key, value]) => `-D${key}=${value}`);
+}
+
+/** A scan config for a target repo, or why it cannot run. Its .scannerwork goes to `workDir`, never into the repo. */
+export function targetSonarConfig(
+  settings: TargetSonarSettings | undefined,
+  workDir: string,
+  env: NodeJS.ProcessEnv = process.env,
+): SonarConfig | { missing: string } {
+  if (!settings?.organization || !settings.projectKey) {
+    return { missing: "no target.sonar organization and projectKey in nightshift.config.json" };
+  }
+  if (!env.SONAR_TOKEN) return { missing: "SONAR_TOKEN is not set" };
+  let hostUrl = env.SONAR_HOST_URL ?? settings.hostUrl ?? "https://sonarcloud.io";
+  while (hostUrl.endsWith("/")) hostUrl = hostUrl.slice(0, -1);
+  const properties: Record<string, string> = { "sonar.sourceEncoding": "UTF-8" };
+  if (settings.sources) properties["sonar.sources"] = settings.sources;
+  if (settings.tests) properties["sonar.tests"] = settings.tests;
+  if (settings.exclusions) properties["sonar.exclusions"] = settings.exclusions;
+  return {
+    hostUrl,
+    organization: settings.organization,
+    projectKey: settings.projectKey,
+    token: env.SONAR_TOKEN,
+    workDir,
+    properties,
+    branch: settings.branch,
+    coverage: false,
+  };
+}
 
 export type SonarCondition = {
   /** The metric name as the SonarQube Web API returns it. */
@@ -109,9 +169,11 @@ export function generateCoverage(root: string): void {
   );
 }
 
+/** nightshift's own copy of the scanner (dist/nightshift/sonar.js -> node_modules), whatever repo is scanned. */
+const SCANNER_BIN = fileURLToPath(new URL("../../node_modules/@sonar/scan/bin/sonar-scanner.js", import.meta.url));
+
 export function runScanner(root: string, config: SonarConfig): ScannerRun {
-  const bin = join(root, "node_modules", "@sonar", "scan", "bin", "sonar-scanner.js");
-  const child = spawnSync(process.execPath, [bin], {
+  const child = spawnSync(process.execPath, [SCANNER_BIN, ...scannerArgs(config)], {
     cwd: root,
     encoding: "utf8",
     env: childEnv({ SONAR_TOKEN: config.token, SONAR_HOST_URL: config.hostUrl }),
@@ -151,8 +213,8 @@ export function scannerErrors(output: string): string {
   return /Automatic Analysis is enabled/i.test(text) ? `${text} (${AUTOMATIC_ANALYSIS_HINT})` : text;
 }
 
-function reportTaskPath(root: string): string {
-  return join(root, ".scannerwork", "report-task.txt");
+function reportTaskPath(root: string, config: SonarConfig): string {
+  return join(config.workDir ?? join(root, ".scannerwork"), "report-task.txt");
 }
 
 /**
@@ -164,13 +226,13 @@ export async function runSonarAnalysis(
   config: SonarConfig,
   deps: SonarDeps = defaultSonarDeps,
 ): Promise<SonarResult> {
-  deps.generateCoverage(root);
+  if (config.coverage !== false) deps.generateCoverage(root);
   // Remove an old task file so a scanner that fails early cannot be mistaken for a new analysis.
-  rmSync(reportTaskPath(root), { force: true });
+  const taskFile = reportTaskPath(root, config);
+  rmSync(taskFile, { force: true });
   const scan = deps.runScanner(root, config);
 
   // With sonar.qualitygate.wait the scanner exits non-zero on a failed gate, so the task file decides.
-  const taskFile = reportTaskPath(root);
   const task = existsSync(taskFile) ? parseProperties(readFileSync(taskFile, "utf8")) : {};
   const ceTaskId = task.ceTaskId;
   if (!ceTaskId) {
@@ -204,6 +266,7 @@ export async function runSonarAnalysis(
   const { component } = (await api("measures/component", {
     component: config.projectKey,
     metricKeys: SONAR_METRICS.join(","),
+    ...(config.branch ? { branch: config.branch } : {}),
   })) as { component: { measures?: { metric: string; value?: string }[] } };
 
   const measures: Record<string, string> = {};

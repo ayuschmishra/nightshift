@@ -58,7 +58,7 @@ test("when a model's own daily budget runs out, the pool moves to the next model
   ]);
   assert.equal(answers[2], "answer from qwen/qwen3.8-27b");
   assert.equal(pool.lastModel, "openai/gpt-oss-20b");
-  assert.match(messages.join("\n"), /openai\/gpt-oss-120b reached its daily limit; Omega switches to qwen\/qwen3\.8-27b/);
+  assert.match(messages.join("\n"), /openai\/gpt-oss-120b hit its daily limit; unavailable until .+; Omega switches to qwen\/qwen3\.8-27b/);
   assert.deepEqual(
     pool.usage().map((u) => [u.model, u.requests, u.refused]),
     [

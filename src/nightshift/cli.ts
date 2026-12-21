@@ -12,6 +12,8 @@ import { loadSession, runSession } from "./session.js";
 import { readSonarConfig, runSonarAnalysis } from "./sonar.js";
 import { STEP_NAMES, isProcessAlive, loadState, paths, readLock, runId } from "./state.js";
 import { describeTarget, loadTarget } from "./target.js";
+import { toSonarSnapshot } from "./cycle-report.js";
+import { targetSonarConfig } from "./sonar.js";
 
 const USAGE = `Usage: node dist/nightshift/cli.js <command> [options]
 
@@ -21,7 +23,8 @@ Commands:
                        Run every day at HH:MM (default NIGHTSHIFT_AT or 02:00)
   report               Print the morning report for the latest run
   status               Show the latest run's progress and lock
-  sonar                Run only the SonarQube Cloud analysis and print the quality gate
+  sonar [--target]     Run only the SonarQube Cloud analysis (of the target repo with --target)
+  groq-status          Each Groq model's last-24h use and when its budget frees up
   session [--duration 6h] [--every 15m] [--no-keep-awake]
                        Autonomous session: a check every interval, a final check with
                        SonarQube at the end, then the morning report. Resumes after a crash.
@@ -45,6 +48,8 @@ const flag = (name: string) => {
 };
 const root = process.cwd();
 const target = loadTarget(root);
+/** The target's SonarQube scan; its .scannerwork lives under .nightshift, never in the target repo. */
+const targetSonar = () => targetSonarConfig(target.sonar, join(paths(root).dir, "sonar-target"));
 const model =
   flag("--model") ??
   process.env.OMEGA_MODEL ??
@@ -121,13 +126,15 @@ switch (command) {
     break;
   }
   case "sonar": {
-    const config = readSonarConfig(root);
+    // --target scans the target repo as its own SonarQube project; otherwise nightshift itself.
+    const forTarget = rest.includes("--target");
+    const config = forTarget ? targetSonar() : readSonarConfig(root);
     if ("missing" in config) {
       console.error(`SonarQube not configured: ${config.missing}`);
       process.exitCode = 1;
       break;
     }
-    const result = await runSonarAnalysis(root, config);
+    const result = await runSonarAnalysis(forTarget ? target.root : root, config);
     console.log(`Quality gate: ${result.qualityGate}`);
     for (const condition of result.conditions) {
       console.log(`  ${condition.status.padEnd(5)} ${condition.metricKey} = ${condition.actualValue ?? "?"}`);
@@ -195,12 +202,31 @@ switch (command) {
       timeCapMs: minutes * 60_000,
       depsFor: () =>
         defaultDeps(model, root, { limiter, target, pool, skipSonar: "the target is scanned before and after the cycle" }),
-      sonarUnavailable: "no SonarQube project configured for the target",
+      ...(() => {
+        const config = targetSonar();
+        return "missing" in config
+          ? { sonarUnavailable: config.missing }
+          : { scanSonar: async () => toSonarSnapshot(await runSonarAnalysis(target.root, config)) };
+      })(),
       groqUsage: () => pool?.usage() ?? [],
       log,
     });
     console.log(`\nReport: ${join(dir, "report.md")}`);
     if (report.needsHuman.length > 0) process.exitCode = 1;
+    break;
+  }
+  case "groq-status": {
+    if (!pool) {
+      console.log("No Groq model configured (set GROQ_API_KEY or --model groq:...).");
+      break;
+    }
+    for (const s of pool.status()) {
+      const when = s.availableNow ? "available now" : `free at ${new Date(s.freeAt).toLocaleString()} (${s.reason})`;
+      console.log(
+        `${s.model.padEnd(22)} last 24h: ${s.last24h.requests}/${s.limits.rpd} requests, ` +
+          `${s.last24h.tokens}/${s.limits.tpd} tokens; ${s.limits.tpm} tokens/min; ${when}`,
+      );
+    }
     break;
   }
   default:

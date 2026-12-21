@@ -7,8 +7,20 @@ import {
   LongRateLimitError,
   RateLimiter,
   limitProvider,
+  retryAfterHeaderMs,
   type RateLimits,
 } from "./groq-limiter.js";
+import { OUTPUT_RESERVE_TOKENS, requestBudget } from "./request-fit.js";
+
+export type ModelStatus = {
+  model: string;
+  last24h: { requests: number; tokens: number };
+  limits: RateLimits;
+  availableNow: boolean;
+  /** Epoch ms when it can take a full-size request again (now when it can already). */
+  freeAt: number;
+  reason: string;
+};
 
 /** Groq models Omega falls back through, in order, when one reaches its daily limit. */
 export const GROQ_FALLBACK_MODELS = ["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b"] as const;
@@ -58,7 +70,8 @@ export class ModelPool {
   readonly models: string[];
   readonly limiters: RateLimiter[];
   private readonly providers: ModelProvider[];
-  private current = 0;
+  /** Per model: the time before which it is not tried again, and why. */
+  private readonly blocked: { until: number; reason: string }[];
   /** The model that answered the latest call. */
   lastModel?: string;
 
@@ -80,6 +93,45 @@ export class ModelPool {
     this.providers = options.models.map((model, index) =>
       limitProvider(options.makeProvider(model), this.limiters[index]),
     );
+    this.blocked = options.models.map(() => ({ until: 0, reason: "" }));
+  }
+
+  private now(): number {
+    return this.options.now?.() ?? Date.now();
+  }
+
+  /**
+   * How long a model stays out after `error`: a long 429 for the wait Groq asked; our own daily
+   * budget until enough of the last 24 hours' calls age out; a per-day 429 from Groq for its
+   * retry-after (an hour when it gives none). Other errors (a 413, say) do not block a model.
+   */
+  private blockUntil(index: number, error: unknown): number | undefined {
+    const now = this.now();
+    if (error instanceof LongRateLimitError) return now + error.waitMs;
+    if (error instanceof BudgetExhaustedError) {
+      return this.limiters[index].dailyFreeAt(requestBudget(this.options.limits) + OUTPUT_RESERVE_TOKENS);
+    }
+    if (isDailyLimitError(error)) return now + (retryAfterHeaderMs(error) ?? 60 * 60_000);
+    return undefined;
+  }
+
+  /** Per model: last-24-hour use and when it can take a full-size request again. */
+  status(): ModelStatus[] {
+    const now = this.now();
+    const full = requestBudget(this.options.limits) + OUTPUT_RESERVE_TOKENS;
+    return this.models.map((model, index) => {
+      const limiter = this.limiters[index];
+      const blocked = this.blocked[index];
+      const freeAt = Math.max(limiter.dailyFreeAt(full), blocked.until > now ? blocked.until : now);
+      return {
+        model,
+        last24h: limiter.dailyUsage(),
+        limits: limiter.limits,
+        availableNow: freeAt <= now,
+        freeAt,
+        reason: blocked.until > now ? blocked.reason : freeAt > now ? "daily budget" : "",
+      };
+    });
   }
 
   /** The id agents select the pool by: the first model's provider id. */
@@ -87,32 +139,40 @@ export class ModelPool {
     return this.providers[0].id;
   }
 
-  get currentModel(): string {
-    return this.models[Math.min(this.current, this.models.length - 1)];
+  /** The first model in preference order that is not blocked right now. */
+  get currentModel(): string | undefined {
+    const now = this.now();
+    return this.models.find((_, index) => this.blocked[index].until <= now);
   }
 
-  /** A provider that runs each call on the current model and falls back on a daily limit. */
+  /**
+   * A provider that runs each call on the first model not blocked, in preference order, and on a
+   * daily or long rate limit blocks that model only until it frees up and tries the next.
+   */
   provider(): ModelProvider {
     const generate = async (...args: Parameters<ModelProvider["generate"]>) => {
       let lastError: unknown;
-      while (this.current < this.models.length) {
-        const index = this.current;
+      for (let index = 0; index < this.models.length; index++) {
+        if (this.blocked[index].until > this.now()) continue;
         try {
           const response = await this.providers[index].generate(...args);
           this.lastModel = this.models[index];
           return response;
         } catch (error) {
-          if (!isDailyLimitError(error)) throw error;
+          const until = this.blockUntil(index, error);
+          if (until === undefined) throw error;
           lastError = error;
-          this.current = index + 1;
-          const next = this.models[this.current];
+          const reason = error instanceof LongRateLimitError ? "rate limit" : "daily limit";
+          this.blocked[index] = { until, reason };
+          const next = this.models.slice(index + 1).find((_, i) => this.blocked[index + 1 + i].until <= this.now());
           this.options.log?.(
-            `${this.models[index]} reached its daily limit` +
+            `${this.models[index]} hit its ${reason}; unavailable until ${new Date(until).toLocaleString()}` +
               (next ? `; Omega switches to ${next}` : "; no Groq model has budget left"),
           );
         }
       }
-      throw lastError ?? new BudgetExhaustedError("every Groq model reached its daily limit");
+      const freeAt = this.status().map((s) => `${s.model} at ${new Date(s.freeAt).toLocaleString()}`).join(", ");
+      throw new BudgetExhaustedError(`every Groq model reached a limit; they free up: ${freeAt}`, { cause: lastError });
     };
     return new Proxy(this.providers[0], {
       get(target, prop) {

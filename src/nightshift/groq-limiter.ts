@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import type { ModelProvider } from "@future-agi/omega-core";
+import { OUTPUT_RESERVE_TOKENS, fitRequest, requestBudget } from "./request-fit.js";
 import { writeJsonAtomic } from "./state.js";
 
 export type RateLimits = {
@@ -169,6 +170,35 @@ export class RateLimiter {
     }
   }
 
+  /**
+   * Drops a reservation for a call Groq refused (413, 429, a network error): a refused request
+   * uses none of the daily budget, so it must not count against it.
+   */
+  release(call: Call): void {
+    const index = this.calls.indexOf(call);
+    if (index >= 0) this.calls.splice(index, 1);
+    this.stats.requests = Math.max(0, this.stats.requests - 1);
+    this.save();
+  }
+
+  /**
+   * When a request of `estimate` tokens next fits the daily limits: now when it fits already,
+   * else when enough of the last 24 hours' calls age out.
+   */
+  dailyFreeAt(estimate: number): number {
+    const now = this.now();
+    const calls = this.calls.filter((call) => call.at > now - DAY).sort((a, b) => a.at - b.at);
+    let count = calls.length;
+    let tokens = calls.reduce((sum, call) => sum + call.tokens, 0);
+    if (count + 1 <= this.limits.rpd && tokens + estimate <= this.limits.tpd) return now;
+    for (const call of calls) {
+      count--;
+      tokens -= call.tokens;
+      if (count + 1 <= this.limits.rpd && tokens + estimate <= this.limits.tpd) return call.at + DAY;
+    }
+    return now + DAY;
+  }
+
   /** Replaces a reservation's estimate with the tokens the provider reported. */
   settle(call: Call, actualTokens?: number): void {
     if (actualTokens !== undefined && actualTokens >= 0) call.tokens = actualTokens;
@@ -256,19 +286,48 @@ export const MAX_RETRY_WAIT_MS = 60_000;
 /** A 429 whose retry-after is longer than MAX_RETRY_WAIT_MS. */
 export class LongRateLimitError extends Error {
   override name = "LongRateLimitError";
+  /** How long Groq asked to wait. */
+  readonly waitMs: number;
+  constructor(message: string, options: ErrorOptions & { waitMs: number }) {
+    super(message, options);
+    this.waitMs = options.waitMs;
+  }
 }
+
+export type LimitProviderOptions = {
+  /** Most input tokens per request; defaults to requestBudget(limiter.limits). */
+  maxRequestTokens?: number;
+};
 
 /**
  * Wraps a model provider so every call goes through the limiter and a 429 is retried after the
  * wait Groq asks for. Streaming is hidden so the runtime uses `generate`, which the limiter meters.
  */
-export function limitProvider(provider: ModelProvider, limiter: RateLimiter): ModelProvider {
+export function limitProvider(
+  provider: ModelProvider,
+  limiter: RateLimiter,
+  options: LimitProviderOptions = {},
+): ModelProvider {
+  const maxRequestTokens = options.maxRequestTokens ?? requestBudget(limiter.limits);
   const generate = async (...args: Parameters<ModelProvider["generate"]>) => {
-    const estimate = estimateTokens(args[0]);
+    // Cap the whole request (system prompt, history, tool results, tool schemas), not just one part.
+    const fit = fitRequest(args[0] as unknown as Parameters<typeof fitRequest>[0], maxRequestTokens);
+    if (fit.tokens < fit.before) {
+      limiter.log(
+        `Request trimmed from ${fit.before} to ${fit.tokens} tokens (cap ${maxRequestTokens}): ` +
+          `${fit.omitted} older tool result(s) omitted, ${fit.cut} cut`,
+      );
+    }
+    const request = fit.request as unknown as Parameters<ModelProvider["generate"]>[0];
+    const rest = args.slice(1) as unknown[];
+    const estimate = fit.tokens + OUTPUT_RESERVE_TOKENS;
     for (let attempt = 0; ; attempt++) {
       const call = await limiter.acquire(estimate);
       try {
-        const response = await provider.generate(...args);
+        const response = await (provider.generate as (...a: unknown[]) => ReturnType<ModelProvider["generate"]>)(
+          request,
+          ...rest,
+        );
         const usage = response.usage;
         limiter.settle(call, usage?.totalTokens);
         limiter.log(
@@ -280,7 +339,7 @@ export function limitProvider(provider: ModelProvider, limiter: RateLimiter): Mo
         );
         return response;
       } catch (error) {
-        limiter.settle(call);
+        limiter.release(call);
         const wait = rateLimitWait(error, attempt);
         if (wait === undefined) throw error;
         limiter.stats.rateLimitErrors++;
@@ -290,7 +349,7 @@ export function limitProvider(provider: ModelProvider, limiter: RateLimiter): Mo
           limiter.log(
             `Groq rate limit (429) asks to wait ${(wait / 1000).toFixed(0)}s, over the ${MAX_RETRY_WAIT_MS / 1000}s cap; not waiting`,
           );
-          throw new LongRateLimitError(`Groq asked to wait ${Math.round(wait / 1000)}s`, { cause: error });
+          throw new LongRateLimitError(`Groq asked to wait ${Math.round(wait / 1000)}s`, { cause: error, waitMs: wait });
         }
         if (attempt >= MAX_RATE_LIMIT_RETRIES) {
           limiter.log(`Groq rate limit (429): giving up after ${MAX_RATE_LIMIT_RETRIES} retries`);

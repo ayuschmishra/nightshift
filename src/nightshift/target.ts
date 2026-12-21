@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 import type { RepairRules } from "../agent/repair-agent.js";
+import type { TargetSonarSettings } from "./sonar.js";
 import type { TestRunResult } from "../agent/suite-runner.js";
 import { extractFailures, trimFailureOutput } from "./trim.js";
 
@@ -21,6 +22,8 @@ export type Target = {
   protectedPaths: string[];
   /** True for the sample app inside this repository. */
   sample: boolean;
+  /** The target's own SonarQube Cloud project, separate from nightshift's. */
+  sonar?: TargetSonarSettings;
 };
 
 type TargetConfig = {
@@ -29,6 +32,7 @@ type TargetConfig = {
   testCommand?: string;
   sourceDirs?: string[];
   protectedPaths?: string[];
+  sonar?: TargetSonarSettings;
 };
 
 /** The target from nightshift.config.json, or the sample app when the file names none. */
@@ -53,6 +57,7 @@ export function loadTarget(nightshiftRoot: string): Target {
     sourceDirs: config.sourceDirs?.length ? config.sourceDirs : ["src"],
     protectedPaths: config.protectedPaths ?? [],
     sample: false,
+    sonar: config.sonar,
   };
 }
 
