@@ -7,7 +7,7 @@
   "main": "dist/index.js",
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "test": "npm run build && node --test dist/",
+    "test": "npm run build && node --test \"dist/**/*.test.js\"",
     "agent": "npm run build && node dist/agent/main.js",
     "repair": "npm run build && node dist/agent/repair-main.js",
     "nightshift": "npm run build && node dist/nightshift/cli.js",
