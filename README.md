@@ -90,3 +90,7 @@ src/agent/                  Omega failure analyst, Tirion repair agent, test run
 src/nightshift/             pipeline, session, scheduler, state, Groq limiter, SonarQube, reports, CLI
 sonar-project.properties    SonarQube Cloud project settings
 ```
+
+## License
+
+Released under the MIT License. See [LICENSE](LICENSE).
