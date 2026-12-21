@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { RateLimiter, groqLimits } from "./groq-limiter.js";
 import { keepAwake, parseDuration } from "./keep-awake.js";
 import { createLogger } from "./logger.js";
+import { loadManifest, runCycle } from "./cycle.js";
 import { defaultDeps, runNightshift } from "./pipeline.js";
 import { renderReport } from "./report.js";
 import { runScheduler } from "./scheduler.js";
@@ -22,6 +23,10 @@ Commands:
   session [--duration 6h] [--every 15m] [--no-keep-awake]
                        Autonomous session: a check every interval, a final check with
                        SonarQube at the end, then the morning report. Resumes after a crash.
+  cycle [--minutes 30] Live repair cycle against the configured target repo: loops until every
+                       test passes, 3 loops change nothing, or the cap; then writes
+                       runs/<timestamp>/report.md and report.json, judged against
+                       runs/target-manifest.json.
 
 Options:
   --model <vendor:model>  Omega model for the diagnosis (default OMEGA_MODEL, else
@@ -157,6 +162,40 @@ switch (command) {
     } else if (result.state.stuck || result.state.cycles.some((cycle) => cycle.outcome === "needs_attention" || cycle.outcome === "error")) {
       process.exitCode = 1;
     }
+    break;
+  }
+  case "cycle": {
+    if (target.sample) {
+      console.error("cycle needs a target repo in nightshift.config.json");
+      process.exitCode = 2;
+      break;
+    }
+    const minutes = Number(flag("--minutes") ?? 30);
+    log(`Log file: ${logFile}`);
+    log(`Target: ${describeTarget(target)}; cap ${minutes} min; Omega model: ${model ?? "none"}`);
+    const { report, dir } = await runCycle({
+      root,
+      target,
+      manifest: loadManifest(root),
+      timeCapMs: minutes * 60_000,
+      depsFor: () =>
+        defaultDeps(model, root, { limiter, target, skipSonar: "the target is scanned before and after the cycle" }),
+      sonarUnavailable: "no SonarQube project configured for the target",
+      groqUsage: () =>
+        limiter && model
+          ? [
+              {
+                model: model.replace(/^groq:/, ""),
+                requests: limiter.stats.requests,
+                tokens: limiter.stats.tokens,
+                refused: limiter.stats.refused,
+              },
+            ]
+          : [],
+      log,
+    });
+    console.log(`\nReport: ${join(dir, "report.md")}`);
+    if (report.needsHuman.length > 0) process.exitCode = 1;
     break;
   }
   default:

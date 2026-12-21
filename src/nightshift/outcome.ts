@@ -3,7 +3,7 @@ import type { TestRunResult } from "../agent/suite-runner.js";
 import type { SonarCondition, SonarResult } from "./sonar.js";
 import { STEP_NAMES, type RunOutcome, type RunState } from "./state.js";
 
-export type AnalyzeStepResult = { analysis: string };
+export type AnalyzeStepResult = { analysis: string; /** The model that wrote it, when known. */ model?: string };
 
 export type RepairStepResult = {
   tirion: TirionRun;

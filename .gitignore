@@ -3,6 +3,8 @@ dist/
 .nightshift/
 coverage/
 .scannerwork/
+# Per-run morning reports (runs/target-manifest.json stays tracked)
+runs/*/
 
 # Secrets and local settings: keys live in user environment variables, never in the repo.
 .env

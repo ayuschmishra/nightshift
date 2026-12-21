@@ -47,7 +47,7 @@ export type NightshiftDeps = {
   runTests: (root: string) => TestRunResult;
   runTirion: TirionRunner;
   /** Omega diagnosis of a failing run; absent when no model is configured. */
-  analyze?: (root: string, failure: TestRunResult) => Promise<string>;
+  analyze?: (root: string, failure: TestRunResult) => Promise<string | AnalyzeStepResult>;
   /** SonarQube Cloud analysis of the code as it stands after the run; absent when not configured. */
   sonar?: (root: string) => Promise<SonarResult>;
   /** Why `sonar` is absent, for the report. */
@@ -215,7 +215,8 @@ const STEPS: Record<StepName, (ctx: StepContext) => Promise<StepOutcome>> = {
     if (!failure) return { status: "skipped", note: "the tests passed" };
     if (!deps.analyze) return { status: "skipped", note: "no Omega model configured (set OMEGA_MODEL)" };
     try {
-      const result: AnalyzeStepResult = { analysis: await deps.analyze(root, failure) };
+      const answer = await deps.analyze(root, failure);
+      const result: AnalyzeStepResult = typeof answer === "string" ? { analysis: answer } : answer;
       return { status: "done", result };
     } catch (error) {
       // A missing diagnosis should not block the repair; Tirion still gets the test output.
