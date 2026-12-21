@@ -1,0 +1,129 @@
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { isAbsolute, resolve } from "node:path";
+import type { RepairRules } from "../agent/repair-agent.js";
+import type { TestRunResult } from "../agent/suite-runner.js";
+
+export const CONFIG_FILE = "nightshift.config.json";
+
+/** The repository nightshift maintains. */
+export type Target = {
+  /** Absolute path of the repository. */
+  root: string;
+  /** The branch the repository must be on; nightshift refuses to touch any other. */
+  branch?: string;
+  /** Shell command that runs the tests; absent for the built-in sample app (tsc + node --test). */
+  testCommand?: string;
+  /** Folders the Omega analyst may read and the repair is meant to edit. */
+  sourceDirs: string[];
+  /** Paths a repair must not change: a trailing "/" means a folder, otherwise an exact file. */
+  protectedPaths: string[];
+  /** True for the sample app inside this repository. */
+  sample: boolean;
+};
+
+type TargetConfig = {
+  path?: string;
+  branch?: string;
+  testCommand?: string;
+  sourceDirs?: string[];
+  protectedPaths?: string[];
+};
+
+/** The target from nightshift.config.json, or the sample app when the file names none. */
+export function loadTarget(nightshiftRoot: string): Target {
+  const file = resolve(nightshiftRoot, CONFIG_FILE);
+  const sample: Target = {
+    root: nightshiftRoot,
+    sourceDirs: ["src"],
+    protectedPaths: [],
+    sample: true,
+  };
+  if (!existsSync(file)) return sample;
+  const config = (JSON.parse(readFileSync(file, "utf8")) as { target?: TargetConfig }).target;
+  if (!config?.path) return sample;
+  const root = isAbsolute(config.path) ? config.path : resolve(nightshiftRoot, config.path);
+  if (!existsSync(root)) throw new Error(`${CONFIG_FILE}: target path ${root} does not exist`);
+  if (!config.testCommand) throw new Error(`${CONFIG_FILE}: target.testCommand is required`);
+  return {
+    root,
+    branch: config.branch,
+    testCommand: config.testCommand,
+    sourceDirs: config.sourceDirs?.length ? config.sourceDirs : ["src"],
+    protectedPaths: config.protectedPaths ?? [],
+    sample: false,
+  };
+}
+
+export function describeTarget(target: Target): string {
+  if (target.sample) return "the sample app in this repository";
+  return `${target.root}${target.branch ? ` (branch ${target.branch})` : ""}`;
+}
+
+export function currentBranch(root: string): string {
+  const git = spawnSync("git", ["rev-parse", "--abbrev-ref", "HEAD"], { cwd: root, encoding: "utf8" });
+  if (git.status !== 0) throw new Error(`cannot read the git branch of ${root}: ${git.stderr.trim()}`);
+  return git.stdout.trim();
+}
+
+/** Throws unless the target repository is on its configured branch. */
+export function assertTargetBranch(target: Target, branchOf: (root: string) => string = currentBranch): void {
+  if (!target.branch) return;
+  const branch = branchOf(target.root);
+  if (branch !== target.branch) {
+    throw new Error(
+      `target ${target.root} is on branch "${branch}", not "${target.branch}"; refusing to run there`,
+    );
+  }
+}
+
+export function isProtectedIn(target: Target): (rel: string) => boolean {
+  return (rel) =>
+    target.protectedPaths.some((path) => (path.endsWith("/") ? rel.startsWith(path) : rel === path));
+}
+
+/** Folders and files whose contents a repair is checked against. */
+export function watchedPaths(target: Target): string[] {
+  return [...new Set([...target.sourceDirs, ...target.protectedPaths.map((path) => path.replace(/\/$/, ""))])];
+}
+
+export function repairRulesFor(target: Target): RepairRules {
+  const list = (paths: string[]) => paths.map((path) => (path.endsWith("/") ? `anything under ${path}` : path));
+  return {
+    editable: `the library sources under ${target.sourceDirs.map((dir) => `${dir}/`).join(", ")}`,
+    forbidden: list(target.protectedPaths).join(", ") || "the tests",
+    testCommand: `\`${target.testCommand}\``,
+  };
+}
+
+const MAX_OUTPUT_CHARS = 8000;
+const TEST_TIMEOUT_MS = 30 * 60 * 1000;
+
+/** Keeps every failing-test line, then the end of the output, within MAX_OUTPUT_CHARS. */
+export function condenseOutput(output: string): string {
+  if (output.length <= MAX_OUTPUT_CHARS) return output;
+  const failing = output
+    .split(/\r?\n/)
+    .filter((line) => /^\s*[✘✖] /.test(line))
+    .slice(0, 50)
+    .join("\n");
+  const room = Math.max(2000, MAX_OUTPUT_CHARS - failing.length);
+  return `${failing ? `${failing}\n` : ""}...[truncated]\n${output.slice(-room)}`;
+}
+
+/** Checks the branch, then runs the target's test command in its root. */
+export function runTargetTests(target: Target, branchOf?: (root: string) => string): TestRunResult {
+  assertTargetBranch(target, branchOf);
+  const { NODE_TEST_CONTEXT: _ignored, ...env } = process.env;
+  const child = spawnSync(target.testCommand ?? "npm test", {
+    cwd: target.root,
+    shell: true,
+    encoding: "utf8",
+    env: { ...env, NO_COLOR: "1", FORCE_COLOR: "0", CI: "1" },
+    maxBuffer: 64 * 1024 * 1024,
+    timeout: TEST_TIMEOUT_MS,
+  });
+  const combined = `${child.stdout ?? ""}${child.stderr ?? ""}${child.error ? `\n${child.error.message}` : ""}`;
+  const exitCode = child.status ?? 1;
+  return { exitCode, passed: exitCode === 0, files: [], output: condenseOutput(combined) };
+}

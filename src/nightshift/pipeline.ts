@@ -1,13 +1,21 @@
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { answerText, explainTestFailures } from "../agent/failure-analyst.js";
 import {
   buildAndRunTests,
   buildRepairPrompt,
   runTirionHeadless,
+  type RepairRules,
   type TirionRunner,
 } from "../agent/repair-agent.js";
+import {
+  isProtectedIn,
+  repairRulesFor,
+  runTargetTests,
+  watchedPaths,
+  type Target,
+} from "./target.js";
 import type { TestRunResult } from "../agent/suite-runner.js";
 import {
   decideOutcome,
@@ -44,6 +52,14 @@ export type NightshiftDeps = {
   /** Why `sonar` is absent, for the report. */
   sonarUnavailable?: string;
   now: () => Date;
+  /** The repository the tests, diagnosis and repair work on; defaults to the nightshift root. */
+  workRoot?: string;
+  /** Folders and files (relative to workRoot) checked for changes during a repair; default ["src"]. */
+  watchPaths?: string[];
+  /** Which changed paths reject a repair; defaults to the sample app's rule. */
+  isProtected?: (rel: string) => boolean;
+  /** Rules given to Tirion; defaults to the sample app's. */
+  repairRules?: RepairRules;
 };
 
 export type NightshiftResult =
@@ -59,6 +75,8 @@ export type DefaultDepsOptions = {
   limiter?: RateLimiter;
   /** Why SonarQube is left out of this run, when it is. */
   skipSonar?: string;
+  /** The repository to maintain; the sample app when absent. */
+  target?: Target;
 };
 
 export function defaultDeps(
@@ -72,33 +90,66 @@ export function defaultDeps(
     : "missing" in sonarConfig
       ? { sonarUnavailable: `SonarQube not configured: ${sonarConfig.missing}` }
       : { sonar: (dir: string) => runSonarAnalysis(dir, sonarConfig) };
-  const { limiter } = options;
+  const { limiter, target } = options;
+  const providersFor = () =>
+    limiter && model ? [limitProvider(createProviderFromModel(model), limiter)] : undefined;
+  if (target && !target.sample) {
+    return {
+      ...sonarDeps,
+      workRoot: target.root,
+      watchPaths: watchedPaths(target),
+      isProtected: isProtectedIn(target),
+      repairRules: repairRulesFor(target),
+      runTests: () => runTargetTests(target),
+      runTirion: runTirionHeadless,
+      analyze: model
+        ? async (dir, failure) => {
+            // The analyst reads the run that just failed rather than running a large suite again.
+            const result = await explainTestFailures({
+              model,
+              root: dir,
+              providers: providersFor(),
+              readableDirs: [...target.sourceDirs, ...target.protectedPaths.filter((p) => p.endsWith("/")).map((p) => p.slice(0, -1))],
+              runTests: () => failure,
+            });
+            return answerText(result.content);
+          }
+        : undefined,
+      now: () => new Date(),
+    };
+  }
   return {
     ...sonarDeps,
     runTests: buildAndRunTests,
     runTirion: runTirionHeadless,
     analyze: model
-      ? async (dir) => {
-          const providers = limiter
-            ? [limitProvider(createProviderFromModel(model), limiter)]
-            : undefined;
-          return answerText((await explainTestFailures({ model, root: dir, providers })).content);
-        }
+      ? async (dir) =>
+          answerText((await explainTestFailures({ model, root: dir, providers: providersFor() })).content)
       : undefined,
     now: () => new Date(),
   };
 }
 
-/** Content hashes of every file under src/, keyed by forward-slash path relative to the root. */
-export function snapshotSourceFiles(root: string): Record<string, string> {
-  const src = join(root, "src");
+/**
+ * Content hashes of every file under the given folders (and of the given files), keyed by
+ * forward-slash path relative to the root.
+ */
+export function snapshotSourceFiles(root: string, paths: readonly string[] = ["src"]): Record<string, string> {
   const snapshot: Record<string, string> = {};
-  if (!existsSync(src)) return snapshot;
-  for (const entry of readdirSync(src, { recursive: true, withFileTypes: true })) {
-    if (!entry.isFile()) continue;
-    const full = join(entry.parentPath, entry.name);
+  const hash = (full: string) => {
     const rel = relative(root, full).split(sep).join("/");
     snapshot[rel] = createHash("sha256").update(readFileSync(full)).digest("hex");
+  };
+  for (const path of paths) {
+    const start = join(root, path);
+    if (!existsSync(start)) continue;
+    if (statSync(start).isFile()) {
+      hash(start);
+      continue;
+    }
+    for (const entry of readdirSync(start, { recursive: true, withFileTypes: true })) {
+      if (entry.isFile()) hash(join(entry.parentPath, entry.name));
+    }
   }
   return snapshot;
 }
@@ -126,10 +177,11 @@ function baselineFailure(state: RunState): TestRunResult | undefined {
 
 const STEPS: Record<StepName, (ctx: StepContext) => Promise<StepOutcome>> = {
   async baseline({ root, deps }) {
-    return { status: "done", result: deps.runTests(root) };
+    return { status: "done", result: deps.runTests(deps.workRoot ?? root) };
   },
 
-  async analyze({ root, deps, state }) {
+  async analyze({ root: home, deps, state }) {
+    const root = deps.workRoot ?? home;
     const failure = baselineFailure(state);
     if (!failure) return { status: "skipped", note: "the tests passed" };
     if (!deps.analyze) return { status: "skipped", note: "no Omega model configured (set OMEGA_MODEL)" };
@@ -143,31 +195,32 @@ const STEPS: Record<StepName, (ctx: StepContext) => Promise<StepOutcome>> = {
     }
   },
 
-  async repair({ root, deps, state, step, save }) {
+  async repair({ root: home, deps, state, step, save }) {
+    const root = deps.workRoot ?? home;
     const failure = baselineFailure(state);
     if (!failure) return { status: "skipped", note: "the tests passed" };
     // Saved before Tirion starts, so a resumed attempt compares against the original sources.
     if (!step.checkpoint) {
-      step.checkpoint = { before: snapshotSourceFiles(root) };
+      step.checkpoint = { before: snapshotSourceFiles(root, deps.watchPaths) };
       save();
     }
     const before = (step.checkpoint as { before: Record<string, string> }).before;
     const analyze = state.steps.analyze;
     const analysis =
       analyze.status === "done" ? (analyze.result as AnalyzeStepResult).analysis : undefined;
-    const tirion = deps.runTirion({ root, prompt: buildRepairPrompt(failure, analysis) });
-    const changed = changedFiles(before, snapshotSourceFiles(root));
+    const tirion = deps.runTirion({ root, prompt: buildRepairPrompt(failure, analysis, deps.repairRules) });
+    const changed = changedFiles(before, snapshotSourceFiles(root, deps.watchPaths));
     const result: RepairStepResult = {
       tirion: { ...tirion, stderr: tirion.stderr.slice(-MAX_STDERR_CHARS) },
       changedFiles: changed,
-      protectedChanges: changed.filter(isProtectedPath),
+      protectedChanges: changed.filter(deps.isProtected ?? isProtectedPath),
     };
     return { status: "done", result };
   },
 
   async verify({ root, deps, state }) {
     if (!baselineFailure(state)) return { status: "skipped", note: "the tests passed" };
-    return { status: "done", result: deps.runTests(root) };
+    return { status: "done", result: deps.runTests(deps.workRoot ?? root) };
   },
 
   async sonar({ root, deps }) {

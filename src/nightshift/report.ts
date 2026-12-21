@@ -14,7 +14,10 @@ import { STEP_NAMES, paths, type RunState } from "./state.js";
 
 export type TestSummary = { tests?: number; pass?: number; fail?: number; failing: string[] };
 
-/** Reads the counts and failing test names from node --test output. */
+const AVA_FAILURE_SUFFIX =
+  / (?:Rejected promise returned by test|Test timeout exceeded|Promise returned by test never resolved|Error thrown in test)$/;
+
+/** Reads the counts and failing test names from node --test or ava output. */
 export function summarizeTests(output: string): TestSummary {
   const count = (label: string) => {
     const match = new RegExp(`ℹ ${label} (\\d+)`).exec(output);
@@ -22,10 +25,25 @@ export function summarizeTests(output: string): TestSummary {
   };
   const failing = new Set<string>();
   for (const line of output.split(/\r?\n/)) {
-    const match = /^\s*✖ (.+?)(?: \([\d.]+m?s\))?$/.exec(line);
-    if (match && match[1] !== "failing tests:") failing.add(match[1]);
+    const node = /^\s*✖ (.+?)(?: \([\d.]+m?s\))?$/.exec(line);
+    if (node && node[1] !== "failing tests:") failing.add(node[1]);
+    const ava = /✘ \[fail\]: (.+)$/.exec(line);
+    if (ava) failing.add(ava[1].trim().replace(AVA_FAILURE_SUFFIX, ""));
   }
-  return { tests: count("tests"), pass: count("pass"), fail: count("fail"), failing: [...failing] };
+  let tests = count("tests");
+  let pass = count("pass");
+  let fail = count("fail");
+  if (tests === undefined) {
+    // ava: "1562 tests passed", or "6 tests failed" (it prints no pass count then).
+    const avaPassed = /(\d+) tests? passed/.exec(output);
+    const avaFailed = /(\d+) tests? failed/.exec(output);
+    if (avaPassed || avaFailed) {
+      fail = avaFailed ? Number(avaFailed[1]) : 0;
+      pass = avaPassed ? Number(avaPassed[1]) : undefined;
+      tests = pass === undefined ? undefined : pass + fail;
+    }
+  }
+  return { tests, pass, fail, failing: [...failing] };
 }
 
 export function describeTests(result: TestRunResult): string[] {

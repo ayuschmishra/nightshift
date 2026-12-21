@@ -1,0 +1,9 @@
+{
+  "target": {
+    "path": "../ky",
+    "branch": "nightshift-target",
+    "testCommand": "npx ava --concurrency=2 \"test/**\" \"!test/browser.ts\"",
+    "sourceDirs": ["source"],
+    "protectedPaths": ["test/", "test-d/", "package.json", "package-lock.json", "tsconfig.json", "tsconfig.dist.json", "tsconfig.test.json"]
+  }
+}

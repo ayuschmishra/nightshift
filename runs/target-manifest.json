@@ -1,0 +1,36 @@
+{
+  "repo": "https://github.com/ayuschmishra/ky",
+  "branch": "nightshift-target",
+  "base": { "branch": "main", "sha": "1feef4d" },
+  "testCommand": "npx ava --concurrency=2 \"test/**\" \"!test/browser.ts\"",
+  "note": "Only the source changes of each fix were reverted; the tests that cover them were kept. Revert commits on the branch use neutral messages so the fixing agent cannot look up the original fix.",
+  "reverted": [
+    {
+      "sha": "895086407b7165eb4d46cce470a3ffa27a23bac7",
+      "message": "Fix mixed-case standard `method` values not being uppercased",
+      "revertCommit": "074a620",
+      "revertMessage": "Simplify request method normalization",
+      "filesChanged": ["source/utils/normalize.ts", "test/methods.ts"],
+      "filesReverted": ["source/utils/normalize.ts"],
+      "failingTests": [
+        { "file": "test/methods.ts", "title": "mixed-case standard method is uppercased" }
+      ]
+    },
+    {
+      "sha": "ee3dec1ac01db18a6ea245109d2f616433b25660",
+      "message": "Fix extending an object `retry` with a number dropping the other retry options",
+      "revertCommit": "29bcac9",
+      "revertMessage": "Simplify retry option merging",
+      "filesChanged": ["source/utils/merge.ts", "test/retry.ts"],
+      "filesReverted": ["source/utils/merge.ts"],
+      "failingTests": [
+        { "file": "test/retry.ts", "title": "retry - init hook sees a numeric `retry` merged into the object defaults" },
+        { "file": "test/retry.ts", "title": "retry - number, object, number chain keeps the object options and the last limit" },
+        { "file": "test/retry.ts", "title": "retry - extending an object `retry` with a number keeps the other options" },
+        { "file": "test/retry.ts", "title": "retry - numeric `retry` in per-request options keeps object defaults" },
+        { "file": "test/retry.ts", "title": "retry - extending an object `retry` with a number keeps custom status codes" },
+        { "file": "test/retry.ts", "title": "retry - extending an object `retry` with a number keeps `shouldRetry`" }
+      ]
+    }
+  ]
+}

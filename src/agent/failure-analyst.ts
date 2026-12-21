@@ -14,20 +14,39 @@ export const DEBUGGER_INSTRUCTIONS = [
   "   with file and line, and the minimal fix. Do not claim to have changed any file.",
 ].join("\n");
 
+/** Instructions for a project whose readable sources live in `dirs` (the default is the sample app's src/). */
+export function debuggerInstructions(dirs: readonly string[] = ["src"]): string {
+  if (dirs.length === 1 && dirs[0] === "src") return DEBUGGER_INSTRUCTIONS;
+  const list = dirs.map((dir) => `${dir}/`).join(", ");
+  return [
+    "You are a test-failure analyst for a TypeScript project.",
+    "1. Always call run_tests first.",
+    "2. If every test passes, say so and stop.",
+    "3. Otherwise read the failing test and the code it exercises with read_file.",
+    `   You can read files under ${list}.`,
+    "4. Answer with: the failing test name, expected vs actual values, the root cause",
+    "   with file and line, and the minimal fix. Do not claim to have changed any file.",
+  ].join("\n");
+}
+
 export type DebuggerOptions = {
   /** Project root containing src/ and dist/. Defaults to the current directory. */
   root?: string;
   /** Replaces the real test run, for tests of the agent itself. */
   runTests?: (root: string) => TestRunResult;
+  /** Folders under the root that read_file may read. Defaults to ["src"]. */
+  readableDirs?: readonly string[];
 };
 
-/** Reads a file under src/ with line numbers; refuses paths outside src/. */
-export function readSourceFile(root: string, path: string): string {
-  const srcDir = resolve(root, "src");
+/** Reads a file under one of `dirs` with line numbers; refuses any other path. */
+export function readSourceFile(root: string, path: string, dirs: readonly string[] = ["src"]): string {
   const target = resolve(root, path);
-  const rel = relative(srcDir, target);
-  if (rel === "" || rel.startsWith("..") || isAbsolute(rel)) {
-    throw new Error(`read_file only reads files under src/: ${path}`);
+  const allowed = dirs.some((dir) => {
+    const rel = relative(resolve(root, dir), target);
+    return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
+  });
+  if (!allowed) {
+    throw new Error(`read_file only reads files under ${dirs.map((dir) => `${dir}/`).join(", ")}: ${path}`);
   }
   return readFileSync(target, "utf8")
     .split(/\r?\n/)
@@ -38,22 +57,24 @@ export function readSourceFile(root: string, path: string): string {
 export function createDebuggerTools(options: DebuggerOptions = {}) {
   const root = options.root ?? process.cwd();
   const runTests = options.runTests ?? runProjectTests;
+  const dirs = options.readableDirs ?? ["src"];
+  const example = dirs[0] === "src" ? "src/cart.ts" : `${dirs[0]}/index.ts`;
 
   const runTestsTool = tool({
     name: "run_tests",
     description:
-      "Run the project's compiled test suite with node --test and return exit code and output.",
+      "Run the project's test suite and return its exit code and output.",
     execute: () => runTests(root),
   });
 
   const readFileTool = tool({
     name: "read_file",
     description:
-      "Read a project source file under src/ (for example src/cart.ts), returned with line numbers.",
+      `Read a project file under ${dirs.map((dir) => `${dir}/`).join(", ")} (for example ${example}), returned with line numbers.`,
     inputSchema: { path: "string" },
     execute: ({ path }: { path: string }) => ({
       path,
-      content: readSourceFile(root, join(path)),
+      content: readSourceFile(root, join(path), dirs),
     }),
   });
 
@@ -72,7 +93,7 @@ export async function explainTestFailures(options: ExplainOptions) {
   return runAgent(
     {
       name: "Test failure analyst",
-      instructions: DEBUGGER_INSTRUCTIONS,
+      instructions: debuggerInstructions(options.readableDirs),
       model: options.model,
       tools: createDebuggerTools(options),
     },

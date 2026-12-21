@@ -8,6 +8,7 @@ import { runScheduler } from "./scheduler.js";
 import { loadSession, runSession } from "./session.js";
 import { readSonarConfig, runSonarAnalysis } from "./sonar.js";
 import { STEP_NAMES, isProcessAlive, loadState, paths, readLock, runId } from "./state.js";
+import { describeTarget, loadTarget } from "./target.js";
 
 const USAGE = `Usage: node dist/nightshift/cli.js <command> [options]
 
@@ -34,6 +35,7 @@ const flag = (name: string) => {
   return index >= 0 ? rest[index + 1] : undefined;
 };
 const root = process.cwd();
+const target = loadTarget(root);
 const model =
   flag("--model") ??
   process.env.OMEGA_MODEL ??
@@ -51,7 +53,7 @@ const limiter = model?.startsWith("groq:")
 
 switch (command) {
   case "run": {
-    const result = await runNightshift(root, defaultDeps(model, root, { limiter }), log);
+    const result = await runNightshift(root, defaultDeps(model, root, { limiter, target }), log);
     if (result.status === "busy") {
       console.error(`Another run is active (pid ${result.holder.pid}); not starting.`);
       process.exitCode = 1;
@@ -69,7 +71,7 @@ switch (command) {
       root,
       at: flag("--at") ?? process.env.NIGHTSHIFT_AT ?? "02:00",
       once: rest.includes("--once"),
-      deps: defaultDeps(model, root, { limiter }),
+      deps: defaultDeps(model, root, { limiter, target }),
       signal: controller.signal,
       log,
     });
@@ -127,6 +129,7 @@ switch (command) {
     if (!rest.includes("--no-keep-awake") && keepAwake()) log("Keeping Windows awake for the session.");
     log(`Log file: ${logFile}`);
     log(`Omega model: ${model ?? "none (diagnosis skipped)"}`);
+    log(`Target: ${describeTarget(target)}`);
     if (limiter) {
       const l = limiter.limits;
       log(`Groq limits: ${l.rpm} req/min, ${l.rpd} req/day, ${l.tpm} tokens/min, ${l.tpd} tokens/day.`);
@@ -139,6 +142,7 @@ switch (command) {
       depsFor: ({ index, final }) =>
         defaultDeps(model, root, {
           limiter,
+          target,
           skipSonar: index === 0 || final ? undefined : "SonarQube runs on the first and final checks",
         }),
       signal: controller.signal,

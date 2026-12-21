@@ -129,16 +129,41 @@ function changedEntries(before: Map<string, string>, after: Map<string, string>)
     .sort((a, b) => a.localeCompare(b));
 }
 
-export function buildRepairPrompt(failure: TestRunResult, analysis?: string): string {
+/** What a repair may edit, what it must leave alone, and how it checks its work. */
+export type RepairRules = {
+  /** e.g. "application sources under src/" */
+  editable: string;
+  /** e.g. "any *.test.ts file, package.json or tsconfig.json" */
+  forbidden: string;
+  /** e.g. "`npm test`" */
+  testCommand: string;
+};
+
+export function buildRepairPrompt(
+  failure: TestRunResult,
+  analysis?: string,
+  rules?: RepairRules,
+): string {
+  const ruleLines = rules
+    ? [
+        `- Change only ${rules.editable}. Do not edit ${rules.forbidden}.`,
+        "  The tests are correct; the code is wrong.",
+        "- Make the smallest change that fixes the root cause.",
+        "- Do not commit.",
+        `- Verify by running the project's tests (${rules.testCommand}).`,
+      ]
+    : [
+        "- Change only application sources under src/. Do not edit any *.test.ts file, anything under",
+        "  src/agent/ or src/nightshift/, package.json or tsconfig.json. The tests are correct; the code is wrong.",
+        "- Make the smallest change that fixes the root cause.",
+        "- Do not commit.",
+        "- Verify by running the project's tests (`npm test`; in Windows PowerShell use `npm.cmd test`).",
+      ];
   return [
     "The test suite of this TypeScript project fails. Fix the bug in the application code so it passes.",
     "",
     "Rules:",
-    "- Change only application sources under src/. Do not edit any *.test.ts file, anything under",
-    "  src/agent/ or src/nightshift/, package.json or tsconfig.json. The tests are correct; the code is wrong.",
-    "- Make the smallest change that fixes the root cause.",
-    "- Do not commit.",
-    "- Verify by running the project's tests (`npm test`; in Windows PowerShell use `npm.cmd test`).",
+    ...ruleLines,
     "- Finish with the file and line you changed, the old and new code, and why it was wrong.",
     "",
     `Failing run (exit code ${failure.exitCode}):`,
