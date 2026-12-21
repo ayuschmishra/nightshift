@@ -5,10 +5,14 @@ import { join } from "node:path";
 import type { ModelProvider } from "@future-agi/omega-core";
 import { makeFixtureRoot } from "../agent/fixtures.js";
 import {
+  AllModelsFailedError,
   GROQ_FALLBACK_MODELS,
   ModelPool,
   fallbackOrder,
   isDailyLimitError,
+  isOutputParseError,
+  rejectedOutputCode,
+  withPlainAnswerNote,
   usageFile,
 } from "./groq-fallback.js";
 import { BudgetExhaustedError, type RateLimits } from "./groq-limiter.js";
@@ -122,6 +126,112 @@ test("a usage file that cannot be saved does not fail the model call", async () 
   const response = await pool.provider().generate({ messages: [] } as never);
   assert.equal(response.content, "answer from model-a");
   assert.match(messages.join("\n"), /could not save Groq usage/);
+});
+
+const parseFailed = () =>
+  Object.assign(
+    new Error(
+      'Model provider groq:openai/gpt-oss-120b failed: 400 {"error":{"message":"Parsing failed.","type":"invalid_request_error","code":"output_parse_failed"}}',
+    ),
+    { status: 400 },
+  );
+
+test("output_parse_failed is retried once on the same model, and a retry that works is used", async () => {
+  const messages: string[] = [];
+  let first = true;
+  const { calls, makeProvider } = fakeModels({
+    "openai/gpt-oss-120b": () => {
+      if (!first) return undefined as unknown as Error;
+      first = false;
+      return parseFailed();
+    },
+  });
+  const pool = new ModelPool({ models: [...GROQ_FALLBACK_MODELS], limits: LIMITS, makeProvider, log: (m) => messages.push(m) });
+
+  const response = await pool.provider().generate({ messages: [] } as never);
+
+  assert.equal(response.content, "answer from openai/gpt-oss-120b");
+  assert.deepEqual(calls, ["openai/gpt-oss-120b", "openai/gpt-oss-120b"]);
+  assert.match(messages.join("\n"), /output_parse_failed on attempt 1 of 2; retrying the same model[\s\S]*retry 1 succeeded/);
+  assert.equal(pool.lastModel, "openai/gpt-oss-120b");
+});
+
+test("output_parse_failed twice switches to the next model without blocking the first", async () => {
+  const messages: string[] = [];
+  const { calls, makeProvider } = fakeModels({ "openai/gpt-oss-120b": parseFailed });
+  const pool = new ModelPool({ models: [...GROQ_FALLBACK_MODELS], limits: LIMITS, makeProvider, log: (m) => messages.push(m) });
+
+  const response = await pool.provider().generate({ messages: [] } as never);
+
+  assert.equal(response.content, "answer from qwen/qwen3.8-27b");
+  assert.deepEqual(calls, ["openai/gpt-oss-120b", "openai/gpt-oss-120b", "qwen/qwen3.8-27b"]);
+  assert.match(messages.join("\n"), /had its output rejected \(output_parse_failed\) 2 times; Omega switches to qwen\/qwen3\.8-27b/);
+  assert.equal(pool.currentModel, "openai/gpt-oss-120b", "a parse failure is not a limit");
+  assert.deepEqual(pool.limiters[0].dailyUsage(), { requests: 0, tokens: 0 }, "refused calls are not charged");
+});
+
+test("when every model gives unparseable output the call fails, so the diagnosis is skipped", async () => {
+  const { calls, makeProvider } = fakeModels({
+    "openai/gpt-oss-120b": parseFailed,
+    "qwen/qwen3.8-27b": parseFailed,
+    "openai/gpt-oss-20b": parseFailed,
+  });
+  const pool = new ModelPool({ models: [...GROQ_FALLBACK_MODELS], limits: LIMITS, makeProvider });
+
+  await assert.rejects(
+    pool.provider().generate({ messages: [] } as never),
+    (error: Error) =>
+      error instanceof AllModelsFailedError &&
+      /openai\/gpt-oss-120b: output_parse_failed 2 times; qwen\/qwen3\.8-27b: output_parse_failed 2 times; openai\/gpt-oss-20b/.test(error.message),
+  );
+  assert.equal(calls.length, 6, "each model tried twice");
+  const root = makeFixtureRoot({ "src/cart.ts": "export {};\n" });
+  const deps = defaultDeps("groq:openai/gpt-oss-120b", root, { pool });
+  await assert.rejects(deps.analyze!(root, { exitCode: 1, passed: false, files: [], output: "  ✖ x" }), AllModelsFailedError);
+});
+
+test("a tool call on a no-tools turn (tool_use_failed) is retried with a plain-answer note, then falls back", async () => {
+  const toolUse = () =>
+    Object.assign(
+      new Error(
+        'failed: 400 {"error":{"message":"tool call validation failed: attempted to call tool \'read_file\' but request.tool_choice is \'none\'","code":"tool_use_failed"}}',
+      ),
+      { status: 400 },
+    );
+  const seen: unknown[] = [];
+  const calls: string[] = [];
+  const pool = new ModelPool({
+    models: ["qwen/qwen3.8-27b", "openai/gpt-oss-20b"],
+    limits: LIMITS,
+    makeProvider: (model) =>
+      ({
+        id: `groq:${model}`,
+        supports: ["text"],
+        async generate(request: { messages: { content: string }[] }) {
+          calls.push(model);
+          seen.push(request.messages.at(-1)?.content);
+          if (model === "qwen/qwen3.8-27b") throw toolUse();
+          return { content: "diagnosis", usage: { totalTokens: 10 } };
+        },
+      }) as unknown as ModelProvider,
+  });
+  const request = { toolChoice: "none", messages: [{ role: "user", content: "why?" }] };
+
+  const response = await pool.provider().generate(request as never);
+
+  assert.equal(response.content, "diagnosis");
+  assert.deepEqual(calls, ["qwen/qwen3.8-27b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b"]);
+  assert.equal(seen[0], "why?");
+  assert.match(String(seen[1]), /Answer now in plain text/, "the retry carries the note");
+  assert.equal(request.messages.length, 1, "the caller's request is not changed");
+  assert.equal(withPlainAnswerNote({ messages: [] }).messages.length, 0, "only no-tools turns get the note");
+});
+
+test("output_parse_failed is recognised in the error or its cause", () => {
+  assert.equal(rejectedOutputCode(new Error('400 {"code":"tool_use_failed"}')), "tool_use_failed");
+  assert.ok(isOutputParseError(parseFailed()));
+  assert.ok(isOutputParseError(new Error("wrapped", { cause: parseFailed() })));
+  assert.ok(!isOutputParseError(new Error("400 invalid model")));
 });
 
 test("when every model is out of budget the last refusal is thrown", async () => {

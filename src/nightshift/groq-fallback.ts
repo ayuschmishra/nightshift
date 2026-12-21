@@ -43,6 +43,44 @@ export function isDailyLimitError(error: unknown): boolean {
   return false;
 }
 
+/**
+ * Groq's code when it refused what the model generated, not the request: `output_parse_failed`
+ * (output it could not parse) or `tool_use_failed` (an invalid tool call, such as one made on a
+ * turn that allows none). Retrying, or another model, can work.
+ */
+export function rejectedOutputCode(error: unknown): string | undefined {
+  let current: unknown = error;
+  for (let depth = 0; current && depth < 4; depth++) {
+    const text = current instanceof Error ? current.message : String(current);
+    const match = /\b(output_parse_failed|tool_use_failed)\b/.exec(text);
+    if (match) return match[1];
+    current = (current as { cause?: unknown }).cause;
+  }
+  return undefined;
+}
+
+export function isOutputParseError(error: unknown): boolean {
+  return rejectedOutputCode(error) !== undefined;
+}
+
+const PLAIN_ANSWER_NOTE =
+  "No more tool calls are allowed. Answer now in plain text with what you have found.";
+
+/** For a retry: on a turn that allows no tools, tell the model plainly to answer in text. */
+export function withPlainAnswerNote<T>(request: T): T {
+  const req = request as { toolChoice?: unknown; messages?: { role: string; content: unknown }[] };
+  if (req.toolChoice !== "none" || !Array.isArray(req.messages)) return request;
+  return { ...request, messages: [...req.messages, { role: "user", content: PLAIN_ANSWER_NOTE }] } as T;
+}
+
+/** Thrown when every model failed a call for a reason other than a limit (each one listed). */
+export class AllModelsFailedError extends Error {
+  override name = "AllModelsFailedError";
+}
+
+/** Tries per model on output_parse_failed: the first try and one retry. */
+export const PARSE_FAILURE_TRIES = 2;
+
 /** One usage file per model, so each keeps its own 24-hour budget across restarts. */
 export function usageFile(dir: string, model: string): string {
   return join(dir, `groq-usage-${model.replace(/[^\w.-]+/g, "_")}.json`);
@@ -146,30 +184,71 @@ export class ModelPool {
   }
 
   /**
-   * A provider that runs each call on the first model not blocked, in preference order, and on a
-   * daily or long rate limit blocks that model only until it frees up and tries the next.
+   * A provider that runs each call on the first model not blocked, in preference order. On a daily
+   * or long rate limit it blocks that model only until it frees up and tries the next. On
+   * output_parse_failed it retries the same model once, then tries the next (without blocking it:
+   * the next call starts from the first model again). It throws only when every model has failed.
    */
   provider(): ModelProvider {
     const generate = async (...args: Parameters<ModelProvider["generate"]>) => {
       let lastError: unknown;
+      const failures: string[] = [];
+      let limitsOnly = true;
       for (let index = 0; index < this.models.length; index++) {
-        if (this.blocked[index].until > this.now()) continue;
-        try {
-          const response = await this.providers[index].generate(...args);
-          this.lastModel = this.models[index];
-          return response;
-        } catch (error) {
+        if (this.blocked[index].until > this.now()) {
+          failures.push(`${this.models[index]}: ${this.blocked[index].reason}`);
+          continue;
+        }
+        let error: unknown;
+        let parsedOk = false;
+        let lastCode = "";
+        for (let attempt = 1; attempt <= PARSE_FAILURE_TRIES; attempt++) {
+          try {
+            const callArgs = (
+              attempt === 1 ? args : [withPlainAnswerNote(args[0]), ...args.slice(1)]
+            ) as Parameters<ModelProvider["generate"]>;
+            const response = await this.providers[index].generate(...callArgs);
+            if (attempt > 1) this.options.log?.(`${this.models[index]}: retry ${attempt - 1} succeeded`);
+            this.lastModel = this.models[index];
+            return response;
+          } catch (caught) {
+            error = caught;
+            const code = rejectedOutputCode(caught);
+            if (!code) break;
+            lastCode = code;
+            this.options.log?.(
+              `${this.models[index]}: ${code} on attempt ${attempt} of ${PARSE_FAILURE_TRIES}` +
+                (attempt < PARSE_FAILURE_TRIES ? "; retrying the same model" : ""),
+            );
+            parsedOk = attempt === PARSE_FAILURE_TRIES;
+          }
+        }
+        lastError = error;
+        if (parsedOk) {
+          limitsOnly = false;
+          failures.push(`${this.models[index]}: ${lastCode} ${PARSE_FAILURE_TRIES} times`);
+          const next = this.models.slice(index + 1).find((_, i) => this.blocked[index + 1 + i].until <= this.now());
+          this.options.log?.(
+            `${this.models[index]} had its output rejected (${lastCode}) ${PARSE_FAILURE_TRIES} times` +
+              (next ? `; Omega switches to ${next}` : "; no Groq model left to try"),
+          );
+          continue;
+        }
+        {
           const until = this.blockUntil(index, error);
           if (until === undefined) throw error;
-          lastError = error;
           const reason = error instanceof LongRateLimitError ? "rate limit" : "daily limit";
           this.blocked[index] = { until, reason };
           const next = this.models.slice(index + 1).find((_, i) => this.blocked[index + 1 + i].until <= this.now());
+          failures.push(`${this.models[index]}: ${reason}`);
           this.options.log?.(
             `${this.models[index]} hit its ${reason}; unavailable until ${new Date(until).toLocaleString()}` +
               (next ? `; Omega switches to ${next}` : "; no Groq model has budget left"),
           );
         }
+      }
+      if (!limitsOnly) {
+        throw new AllModelsFailedError(`every Groq model failed: ${failures.join("; ")}`, { cause: lastError });
       }
       const freeAt = this.status().map((s) => `${s.model} at ${new Date(s.freeAt).toLocaleString()}`).join(", ");
       throw new BudgetExhaustedError(`every Groq model reached a limit; they free up: ${freeAt}`, { cause: lastError });

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createProviderFromModel } from "@future-agi/omega-core";
 import { ModelPool, fallbackOrder } from "./groq-fallback.js";
@@ -25,6 +26,8 @@ Commands:
   status               Show the latest run's progress and lock
   sonar [--target]     Run only the SonarQube Cloud analysis (of the target repo with --target)
   groq-status          Each Groq model's last-24h use and when its budget frees up
+  diagnose --from <file> [--root <dir>]
+                       Only the Omega diagnosis, on saved failing-test output
   session [--duration 6h] [--every 15m] [--no-keep-awake]
                        Autonomous session: a check every interval, a final check with
                        SonarQube at the end, then the morning report. Resumes after a crash.
@@ -214,6 +217,34 @@ switch (command) {
     });
     console.log(`\nReport: ${join(dir, "report.md")}`);
     if (report.needsHuman.length > 0) process.exitCode = 1;
+    break;
+  }
+  case "diagnose": {
+    // Only the Omega diagnosis, on saved test output: no tests run, no Tirion, no SonarQube.
+    const from = flag("--from");
+    if (!from) {
+      console.error("diagnose needs --from <file with failing test output> [--root <sources dir>]");
+      process.exitCode = 2;
+      break;
+    }
+    const dir = flag("--root") ?? target.root;
+    const deps = defaultDeps(model, root, { limiter, target, pool, skipSonar: "not used" });
+    if (!deps.analyze) {
+      console.error("No Omega model configured (set GROQ_API_KEY or --model).");
+      process.exitCode = 1;
+      break;
+    }
+    const output = readFileSync(from, "utf8");
+    log(`Diagnosing ${from} with sources from ${dir}`);
+    try {
+      const result = await deps.analyze(dir, { exitCode: 1, passed: false, files: [], output });
+      const answer = typeof result === "string" ? { analysis: result, model: undefined } : result;
+      log(`Diagnosis written by ${answer.model ?? "unknown model"}`);
+      console.log(`\n${answer.analysis}`);
+    } catch (error) {
+      log(`Diagnosis failed: ${error instanceof Error ? error.message : String(error)}`);
+      process.exitCode = 1;
+    }
     break;
   }
   case "groq-status": {
