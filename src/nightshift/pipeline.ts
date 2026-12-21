@@ -16,7 +16,8 @@ import {
   watchedPaths,
   type Target,
 } from "./target.js";
-import type { TestRunResult } from "../agent/suite-runner.js";
+import { runProjectTests, type TestRunResult } from "../agent/suite-runner.js";
+import { MAX_FAILURE_TOKENS, estimateTextTokens, trimFailureOutput } from "./trim.js";
 import {
   decideOutcome,
   isProtectedPath,
@@ -110,7 +111,7 @@ export function defaultDeps(
               root: dir,
               providers: providersFor(),
               readableDirs: [...target.sourceDirs, ...target.protectedPaths.filter((p) => p.endsWith("/")).map((p) => p.slice(0, -1))],
-              runTests: () => failure,
+              runTests: () => trimmedFailure(failure, limiter),
             });
             return answerText(result.content);
           }
@@ -124,10 +125,30 @@ export function defaultDeps(
     runTirion: runTirionHeadless,
     analyze: model
       ? async (dir) =>
-          answerText((await explainTestFailures({ model, root: dir, providers: providersFor() })).content)
+          answerText(
+            (
+              await explainTestFailures({
+                model,
+                root: dir,
+                providers: providersFor(),
+                runTests: (r) => trimmedFailure(runProjectTests(r), limiter),
+              })
+            ).content,
+          )
       : undefined,
     now: () => new Date(),
   };
+}
+
+/** The test run as Omega sees it: only the failing tests, capped at MAX_FAILURE_TOKENS. */
+export function trimmedFailure(result: TestRunResult, limiter?: RateLimiter): TestRunResult {
+  if (result.passed) return result;
+  const output = trimFailureOutput(result.output, MAX_FAILURE_TOKENS);
+  limiter?.log(
+    `Omega gets the failing tests only: ${estimateTextTokens(output)} tokens ` +
+      `(from ${estimateTextTokens(result.output)} in the full output)`,
+  );
+  return { ...result, files: [], output };
 }
 
 /**
@@ -169,6 +190,14 @@ type StepContext = {
   step: StepRecord;
   save: () => void;
 };
+
+/** True when the tests failed, Tirion ran, and it changed no watched file. */
+export function repairChangedNothing(state: RunState): boolean {
+  const repair = state.steps.repair;
+  return (
+    repair.status === "done" && (repair.result as RepairStepResult | undefined)?.changedFiles.length === 0
+  );
+}
 
 function baselineFailure(state: RunState): TestRunResult | undefined {
   const baseline = testResult(state, "baseline");
@@ -223,7 +252,10 @@ const STEPS: Record<StepName, (ctx: StepContext) => Promise<StepOutcome>> = {
     return { status: "done", result: deps.runTests(deps.workRoot ?? root) };
   },
 
-  async sonar({ root, deps }) {
+  async sonar({ root, deps, state }) {
+    if (repairChangedNothing(state)) {
+      return { status: "skipped", note: "Tirion changed no files in this loop, so the code is as last scanned" };
+    }
     if (!deps.sonar) {
       return { status: "skipped", note: deps.sonarUnavailable ?? "SonarQube not configured" };
     }

@@ -10,6 +10,7 @@ import {
   groqLimits,
   limitProvider,
   rateLimitWait,
+  retryAfterHeaderMs,
   type RateLimits,
 } from "./groq-limiter.js";
 
@@ -123,6 +124,46 @@ test("a 429 is retried after the wait Groq asks for", async () => {
   assert.equal(calls.length, 2);
   assert.deepEqual(c.sleeps, [3000]);
   assert.equal(limiter.stats.rateLimitErrors, 1);
+});
+
+test("a 429 waits for the retry-after header, logs each retry and gives up after 3", async () => {
+  const c = clock();
+  const messages: string[] = [];
+  const limiter = new RateLimiter({ ...LIMITS, rpm: 100 }, { now: c.now, sleep: c.sleep, log: (m) => messages.push(m) });
+  // Omega's ModelProviderHttpError carries the parsed retry-after header as retryAfterMs.
+  const limited = () => Object.assign(new Error("Model provider failed: 429"), { status: 429, retryAfterMs: 7000 });
+  const { provider, calls } = fakeProvider([limited(), limited(), limited(), limited()]);
+
+  await assert.rejects(limitProvider(provider, limiter).generate({ messages: [] } as never), /429/);
+
+  assert.equal(calls.length, 4, "the first try and 3 retries");
+  assert.deepEqual(c.sleeps, [7500, 7500, 7500]);
+  assert.equal(limiter.stats.rateLimitErrors, 4);
+  assert.match(messages.join("\n"), /retry 1 of 3 in 7\.5s[\s\S]*retry 3 of 3[\s\S]*giving up after 3 retries/);
+});
+
+test("retry-after is also read from raw response headers on the error or its cause", () => {
+  const headers = new Headers({ "retry-after": "12" });
+  const error = Object.assign(new Error("rate limited"), { status: 429, cause: { headers } });
+  assert.equal(retryAfterHeaderMs(error), 12_000);
+  assert.equal(rateLimitWait(error, 0), 12_500);
+  assert.equal(retryAfterHeaderMs({ headers: { "retry-after": "3" } }), 3000);
+  assert.equal(retryAfterHeaderMs(new Error("none")), undefined);
+});
+
+test("each successful call logs the tokens it used", async () => {
+  const c = clock();
+  const messages: string[] = [];
+  const limiter = new RateLimiter(LIMITS, { now: c.now, sleep: c.sleep, log: (m) => messages.push(m) });
+  const { provider } = fakeProvider([
+    { content: "a", usage: { totalTokens: 900, inputTokens: 800, outputTokens: 100 } as never },
+    { content: "b" },
+  ]);
+  const limited = limitProvider(provider, limiter);
+  await limited.generate({ messages: [] } as never);
+  await limited.generate({ messages: [] } as never);
+  assert.match(messages[0], /^Groq call 1: 900 tokens \(800 in, 100 out\); this run 900 tokens$/);
+  assert.match(messages[1], /^Groq call 2: \d+ tokens \(estimated; provider reported no usage\)/);
 });
 
 test("other provider errors are not retried", async () => {

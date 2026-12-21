@@ -30,6 +30,8 @@ export type CycleRecord = {
   /** Failing tests at the start of the check. */
   failing: string[];
   repairedFiles: string[];
+  /** True when the tests failed and Tirion was run on them in this check. */
+  repairAttempted?: boolean;
   sonarGate?: string;
   note?: string;
 };
@@ -50,6 +52,8 @@ export type SessionState = {
   recoveries: number;
   recoveryLog: string[];
   stoppedEarly?: boolean;
+  /** Set when the session stopped because repairs kept changing nothing. */
+  stuck?: { atCheck: number; reason: string };
   cycles: CycleRecord[];
   groq?: { limits: RateLimits; stats: LimiterStats; last24h: { requests: number; tokens: number } };
   reportPath?: string;
@@ -126,10 +130,32 @@ function fillCycle(record: CycleRecord, run: RunState): void {
   const baseline = testResult(run, "baseline");
   if (baseline && !baseline.passed) record.failing = summarizeTests(baseline.output).failing;
   const repair = run.steps.repair;
-  if (repair.status === "done") record.repairedFiles = (repair.result as RepairStepResult).changedFiles;
+  if (repair.status === "done") {
+    record.repairAttempted = true;
+    record.repairedFiles = (repair.result as RepairStepResult).changedFiles;
+  }
   const sonar = sonarResult(run);
   if (sonar) record.sonarGate = sonar.qualityGate;
   else if (run.steps.sonar?.status === "failed") record.sonarGate = "analysis failed";
+}
+
+/** After this many checks in a row where Tirion ran but changed no file, the session stops as stuck. */
+export const MAX_NO_CHANGE_LOOPS = 3;
+
+/**
+ * How many of the latest checks in a row ran Tirion and got no file changed. Checks that errored,
+ * were interrupted or found the lock taken neither count nor break the streak; any other check
+ * (green, or a repair that changed something) ends it.
+ */
+export function noChangeStreak(cycles: readonly CycleRecord[]): number {
+  let streak = 0;
+  for (let i = cycles.length - 1; i >= 0; i--) {
+    const cycle = cycles[i];
+    if (cycle.repairAttempted && cycle.repairedFiles.length === 0) streak++;
+    else if (cycle.outcome === "error" || cycle.outcome === "busy" || cycle.outcome === "interrupted") continue;
+    else break;
+  }
+  return streak;
 }
 
 /**
@@ -239,6 +265,16 @@ export async function runSession(options: SessionOptions): Promise<SessionResult
           `${record.sonarGate ? `; SonarQube gate: ${record.sonarGate}` : ""}` +
           `${record.note ? ` (${record.note})` : ""}`,
       );
+      const streak = noChangeStreak(session.cycles);
+      if (streak >= MAX_NO_CHANGE_LOOPS) {
+        session.stuck = {
+          atCheck: record.index + 1,
+          reason: `Tirion changed no files in ${streak} checks in a row`,
+        };
+        log(`Stuck: ${session.stuck.reason}; stopping the session.`);
+        save();
+        break;
+      }
       if (final) {
         save();
         break;
@@ -279,6 +315,9 @@ function duration(ms: number): string {
 
 export function sessionAttention(state: SessionState): string[] {
   const reasons: string[] = [];
+  if (state.stuck) {
+    reasons.push(`stuck: ${state.stuck.reason}, so the session stopped after check ${state.stuck.atCheck}`);
+  }
   if (state.stoppedEarly) reasons.push("the session was stopped before its planned end");
   for (const cycle of state.cycles) {
     const label = `check ${cycle.index + 1} (${time(cycle.startedAt)})`;
@@ -304,8 +343,9 @@ export function renderSessionReport(root: string, state: SessionState): string {
   const reasons = sessionAttention(state);
   const finalCycle = [...cycles].reverse().find((cycle) => cycle.runId);
   const finalRun = loadRun(root, finalCycle?.runId);
-  const headline =
-    reasons.length > 0
+  const headline = state.stuck
+    ? `Stuck: ${state.stuck.reason}. The session stopped early.`
+    : reasons.length > 0
       ? "Needs your attention."
       : `${cycles.length} checks completed; ${repaired.length} repair(s) made and verified; the code ended green.`;
   const repairNote = (cycle: CycleRecord) =>
@@ -384,6 +424,7 @@ export function renderSessionReport(root: string, state: SessionState): string {
       cycle.final ? "final" : "",
       cycle.failing.length > 0 ? `failing: ${cycle.failing.join(", ")}` : "",
       cycle.repairedFiles.length > 0 ? `changed: ${cycle.repairedFiles.join(", ")}` : "",
+      cycle.repairAttempted && cycle.repairedFiles.length === 0 ? "Tirion changed nothing" : "",
       cycle.sonarGate ? `SonarQube: ${cycle.sonarGate}` : "",
       cycle.note ?? "",
     ].filter(Boolean);

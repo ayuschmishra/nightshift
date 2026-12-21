@@ -154,7 +154,7 @@ switch (command) {
     if (result.status === "busy") {
       console.error(`Another session is active (pid ${result.holder.pid}); not starting.`);
       process.exitCode = 1;
-    } else if (result.state.cycles.some((cycle) => cycle.outcome === "needs_attention" || cycle.outcome === "error")) {
+    } else if (result.state.stuck || result.state.cycles.some((cycle) => cycle.outcome === "needs_attention" || cycle.outcome === "error")) {
       process.exitCode = 1;
     }
     break;

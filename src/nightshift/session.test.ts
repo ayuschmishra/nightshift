@@ -14,7 +14,7 @@ import { RateLimiter } from "./groq-limiter.js";
 import { createLogger, localTimestamp } from "./logger.js";
 import { parseDuration } from "./keep-awake.js";
 import type { NightshiftDeps } from "./pipeline.js";
-import { loadSession, newSession, runSession } from "./session.js";
+import { loadSession, newSession, noChangeStreak, runSession } from "./session.js";
 import type { SonarResult } from "./sonar.js";
 import { paths, writeJsonAtomic } from "./state.js";
 
@@ -163,6 +163,51 @@ test("a repair is listed even when its check needs attention for the quality gat
   assert.match(report, /### Check 1 [\s\S]*Files changed by Tirion: src\/cart\.ts \(check outcome: needs_attention\)/);
   assert.match(report, /new_security_rating is 2 \(fails when > 1\)/);
   assert.doesNotMatch(report, /None were needed/);
+});
+
+test("three checks in a row where Tirion changes nothing stop the session as stuck, with no SonarQube scans", async () => {
+  const root = cartProject();
+  const h = harness(root, { bugAtCheck: 0 });
+  let tirionRuns = 0;
+
+  const result = await runSession({
+    root,
+    durationMs: 6 * 60 * MIN,
+    intervalMs: 15 * MIN,
+    depsFor: (cycle) => ({
+      ...h.depsFor(cycle),
+      runTirion: () => {
+        tirionRuns++;
+        return { exitCode: 0, answer: "The edit was denied.", stderr: "" };
+      },
+    }),
+    now: h.now,
+    sleep: h.sleep,
+    log: h.log,
+  });
+
+  assert.equal(result.status, "done");
+  const { state } = result;
+  assert.equal(state.cycles.length, 3, "stops after the third no-change check, not at the planned end");
+  assert.equal(tirionRuns, 3);
+  assert.deepEqual(state.stuck, { atCheck: 3, reason: "Tirion changed no files in 3 checks in a row" });
+  assert.deepEqual(h.sonarChecks, [], "no SonarQube scan in a loop where nothing changed");
+  const report = readFileSync(result.reportPath, "utf8");
+  assert.match(report, /\*\*Stuck: Tirion changed no files in 3 checks in a row\. The session stopped early\.\*\*/);
+  assert.match(report, /\| 3 \| .* \| needs_attention \| .*Tirion changed nothing/);
+  assert.match(h.messages.join("\n"), /Stuck: Tirion changed no files in 3 checks in a row; stopping the session\./);
+});
+
+test("a check that changes files or goes green resets the no-change count", () => {
+  const base = { final: false, scheduledFor: "", startedAt: "", failing: [] };
+  const none = { ...base, index: 0, outcome: "needs_attention" as const, repairAttempted: true, repairedFiles: [] };
+  const fixed = { ...base, index: 0, outcome: "repaired" as const, repairAttempted: true, repairedFiles: ["source/a.ts"] };
+  const green = { ...base, index: 0, outcome: "green" as const, repairedFiles: [] };
+  const error = { ...base, index: 0, outcome: "error" as const, repairedFiles: [] };
+  assert.equal(noChangeStreak([none, none, fixed, none, none]), 2);
+  assert.equal(noChangeStreak([none, green, none]), 1);
+  assert.equal(noChangeStreak([none, error, none, none]), 3, "an errored check neither counts nor breaks the streak");
+  assert.equal(noChangeStreak([]), 0);
 });
 
 test("a check that overruns skips the slots it missed", async () => {

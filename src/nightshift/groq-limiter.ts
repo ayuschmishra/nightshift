@@ -93,6 +93,10 @@ export class RateLimiter {
     return this.options.now?.() ?? Date.now();
   }
 
+  log(message: string): void {
+    this.options.log?.(message);
+  }
+
   async sleep(ms: number): Promise<void> {
     await (this.options.sleep ?? ((wait: number) => delay(wait)))(ms);
   }
@@ -189,13 +193,42 @@ function errorStatus(error: unknown): number | undefined {
 }
 
 /**
+ * The wait the vendor's `retry-after` header asked for, in ms: Omega's ModelProviderHttpError
+ * carries it as `retryAfterMs`; an error holding raw `headers` is read directly.
+ */
+export function retryAfterHeaderMs(error: unknown): number | undefined {
+  let current: unknown = error;
+  for (let depth = 0; current && typeof current === "object" && depth < 4; depth++) {
+    const { retryAfterMs, headers } = current as { retryAfterMs?: unknown; headers?: unknown };
+    if (typeof retryAfterMs === "number" && retryAfterMs >= 0) return retryAfterMs;
+    const raw =
+      headers && typeof (headers as { get?: unknown }).get === "function"
+        ? (headers as Headers).get("retry-after")
+        : headers && typeof headers === "object"
+          ? (headers as Record<string, unknown>)["retry-after"]
+          : undefined;
+    if (raw !== undefined && raw !== null) {
+      const seconds = Number(raw);
+      if (Number.isFinite(seconds) && seconds >= 0) return seconds * 1000;
+      const date = Date.parse(String(raw));
+      if (Number.isFinite(date)) return Math.max(0, date - Date.now());
+    }
+    current = (current as { cause?: unknown }).cause;
+  }
+  return undefined;
+}
+
+/**
  * How long to wait before retrying after a rate-limit error, or undefined when the error is not one.
- * Reads Groq's "Please try again in 1m2.5s" or a retry-after value; otherwise backs off 10s, 20s, 40s.
+ * Uses the retry-after header first, then Groq's "Please try again in 1m2.5s" or a retry-after value
+ * in the message; otherwise backs off 10s, 20s, 40s.
  */
 export function rateLimitWait(error: unknown, attempt: number): number | undefined {
   const text = errorText(error);
   const status = errorStatus(error);
   if (status !== 429 && !/\b429\b|rate.?limit/i.test(text)) return undefined;
+  const header = retryAfterHeaderMs(error);
+  if (header !== undefined) return Math.ceil(header) + 500;
   const again = /try again in (?:(\d+)m)?(\d+(?:\.\d+)?)s/i.exec(text);
   if (again) return Math.ceil((Number(again[1] ?? 0) * 60 + Number(again[2])) * 1000) + 500;
   const after = /retry[- _]?after\D{0,4}(\d+(?:\.\d+)?)/i.exec(text);
@@ -216,14 +249,28 @@ export function limitProvider(provider: ModelProvider, limiter: RateLimiter): Mo
       const call = await limiter.acquire(estimate);
       try {
         const response = await provider.generate(...args);
-        limiter.settle(call, response.usage?.totalTokens);
+        const usage = response.usage;
+        limiter.settle(call, usage?.totalTokens);
+        limiter.log(
+          `Groq call ${limiter.stats.requests}: ${call.tokens} tokens` +
+            (usage?.totalTokens === undefined
+              ? " (estimated; provider reported no usage)"
+              : ` (${usage.inputTokens ?? "?"} in, ${usage.outputTokens ?? "?"} out)`) +
+            `; this run ${limiter.stats.tokens} tokens`,
+        );
         return response;
       } catch (error) {
         limiter.settle(call);
         const wait = rateLimitWait(error, attempt);
         if (wait === undefined) throw error;
         limiter.stats.rateLimitErrors++;
-        if (attempt >= MAX_RATE_LIMIT_RETRIES) throw error;
+        if (attempt >= MAX_RATE_LIMIT_RETRIES) {
+          limiter.log(`Groq rate limit (429): giving up after ${MAX_RATE_LIMIT_RETRIES} retries`);
+          throw error;
+        }
+        limiter.log(
+          `Groq rate limit (429): retry ${attempt + 1} of ${MAX_RATE_LIMIT_RETRIES} in ${(wait / 1000).toFixed(1)}s`,
+        );
         limiter.stats.waitedMs += wait;
         await limiter.sleep(wait);
       }

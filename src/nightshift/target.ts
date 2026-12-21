@@ -3,6 +3,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 import type { RepairRules } from "../agent/repair-agent.js";
 import type { TestRunResult } from "../agent/suite-runner.js";
+import { extractFailures, trimFailureOutput } from "./trim.js";
 
 export const CONFIG_FILE = "nightshift.config.json";
 
@@ -106,7 +107,10 @@ export function repairRulesFor(target: Target): RepairRules {
 const MAX_OUTPUT_CHARS = 8000;
 const TEST_TIMEOUT_MS = 30 * 60 * 1000;
 
-/** Keeps every failing-test line, then the end of the output, within MAX_OUTPUT_CHARS. */
+/**
+ * Keeps every failing-test line, each failing test's details (message and first stack lines),
+ * then the end of the output, within about MAX_OUTPUT_CHARS.
+ */
 export function condenseOutput(output: string): string {
   if (output.length <= MAX_OUTPUT_CHARS) return output;
   const failing = output
@@ -114,8 +118,9 @@ export function condenseOutput(output: string): string {
     .filter((line) => /^\s*[✘✖] /.test(line))
     .slice(0, 50)
     .join("\n");
-  const room = Math.max(2000, MAX_OUTPUT_CHARS - failing.length);
-  return `${failing ? `${failing}\n` : ""}...[truncated]\n${output.slice(-room)}`;
+  const details = extractFailures(output).length > 0 ? trimFailureOutput(output, 1000) : "";
+  const room = Math.max(1500, MAX_OUTPUT_CHARS - failing.length - details.length);
+  return [failing, details, `...[truncated]\n${output.slice(-room)}`].filter(Boolean).join("\n");
 }
 
 /** Checks the branch, then runs the target's test command in its root. */
