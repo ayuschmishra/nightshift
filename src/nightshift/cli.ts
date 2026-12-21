@@ -11,7 +11,7 @@ import { runScheduler } from "./scheduler.js";
 import { loadSession, runSession } from "./session.js";
 import { readSonarConfig, runSonarAnalysis } from "./sonar.js";
 import { STEP_NAMES, isProcessAlive, loadState, paths, readLock, runId } from "./state.js";
-import { describeTarget, loadTarget } from "./target.js";
+import { describeTarget, loadTarget, sonarBranchNote } from "./target.js";
 import { toSonarSnapshot } from "./cycle-report.js";
 import { targetSonarConfig } from "./sonar.js";
 
@@ -208,6 +208,7 @@ switch (command) {
           ? { sonarUnavailable: config.missing }
           : { scanSonar: async () => toSonarSnapshot(await runSonarAnalysis(target.root, config)) };
       })(),
+      sonarNote: sonarBranchNote(target),
       groqUsage: () => pool?.usage() ?? [],
       log,
     });

@@ -74,6 +74,23 @@ tirion permissions check edit --target test/retry.ts               # Deny
 The rule covers edits only: Tirion's own shell commands in ky still ask, so nightshift's verify step
 reruns the tests after each repair.
 
+### SonarQube for ky
+
+The cycle scans ky before and after the repairs as its own SonarQube Cloud project,
+`ayuschmishra_ky` (`target.sonar` in `nightshift.config.json`); the scanner's work files go to
+`.nightshift/sonar-target`, never into ky. Turn off Automatic Analysis in that project too.
+
+SonarQube's **"main" branch for `ayuschmishra_ky` holds `nightshift-target`'s code**, not ky's
+main: the SonarQube Cloud free plan does not return results for any other branch, so the scans are
+sent without a branch name. The morning report says the same under its SonarQube section.
+
+### Google Drive and hard links
+
+If ky sits in a folder Google Drive syncs (such as the Desktop), Drive hard-links its files into
+`.tmp.driveupload`. Tirion then cannot verify ky's `AGENTS.md` and refuses every edit with
+`instruction_scope_unavailable`. Check with `fsutil hardlink list ..\ky\AGENTS.md`; keep ky outside
+synced folders.
+
 > In Windows PowerShell, if script execution policy blocks `npm`, use `npm.cmd` in every command below.
 
 ## Commands

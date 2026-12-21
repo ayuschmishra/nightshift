@@ -77,6 +77,8 @@ export type CycleRecord = {
   testsAfter?: TestRunResult;
   sonarBefore?: SonarSnapshot;
   sonarAfter?: SonarSnapshot;
+  /** A caveat shown under the SonarQube results, e.g. which SonarQube branch holds the target's code. */
+  sonarNote?: string;
   groq: GroqModelUsage[];
   /** Content of each reverted file before the first loop and after the last, by path. */
   filesBefore: Record<string, string | undefined>;
@@ -106,7 +108,7 @@ export type CycleReport = {
   target: { root: string; branch?: string };
   bugs: BugResult[];
   tests: { before?: TestCounts; after?: TestCounts };
-  sonar: { before?: SonarSnapshot; after?: SonarSnapshot };
+  sonar: { before?: SonarSnapshot; after?: SonarSnapshot; note?: string };
   groq: { models: GroqModelUsage[]; totalRequests: number; totalTokens: number; diagnosedBy: string[] };
   tirion: { calls: number; failedCalls: number; loopsWithNoChange: number };
   loops: LoopRecord[];
@@ -263,7 +265,7 @@ export function buildCycleReport(record: CycleRecord): CycleReport {
     target: record.target,
     bugs,
     tests: { before: counts(record.testsBefore), after: counts(after) },
-    sonar: { before: record.sonarBefore, after: record.sonarAfter },
+    sonar: { before: record.sonarBefore, after: record.sonarAfter, note: record.sonarNote },
     groq: {
       models: record.groq,
       totalRequests: groqTotal("requests"),
@@ -349,6 +351,7 @@ export function renderCycleReport(report: CycleReport): string {
     "| --- | --- | --- | --- |",
     describeSonar("Before", report.sonar.before),
     describeSonar("After", report.sonar.after),
+    ...(report.sonar.note ? ["", `Note: ${report.sonar.note}`] : []),
     "",
     "## Models and calls",
     "",

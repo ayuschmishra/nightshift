@@ -13,6 +13,7 @@ import {
   isProtectedIn,
   loadTarget,
   repairRulesFor,
+  sonarBranchNote,
   watchedPaths,
   type Target,
 } from "./target.js";
@@ -61,6 +62,14 @@ test("the config names the target repo, its branch and what a repair may touch",
   assert.equal(isProtected("package.json"), true);
   assert.equal(isProtected("source/normalize.ts"), false);
   assert.match(repairRulesFor(target).forbidden, /anything under test\//);
+});
+
+test("a target scanned without its own SonarQube branch gets a note saying main holds its code", () => {
+  const { target } = kyLike();
+  assert.equal(sonarBranchNote(target), undefined, "no sonar settings, no note");
+  const withSonar = { ...target, sonar: { organization: "o", projectKey: "ayuschmishra_ky" } };
+  assert.match(String(sonarBranchNote(withSonar)), /"main" branch for ayuschmishra_ky holds nightshift-target's code/);
+  assert.equal(sonarBranchNote({ ...withSonar, sonar: { ...withSonar.sonar, branch: "nightshift-target" } }), undefined);
 });
 
 test("a target on the wrong branch is refused", () => {

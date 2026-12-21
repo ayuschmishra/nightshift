@@ -61,6 +61,18 @@ export function loadTarget(nightshiftRoot: string): Target {
   };
 }
 
+/**
+ * When the target's SonarQube scan has no branch of its own, SonarQube files it under the
+ * project's main branch: say so, since that "main" then holds the target branch's code.
+ */
+export function sonarBranchNote(target: Target): string | undefined {
+  if (!target.sonar || target.sonar.branch || !target.branch) return undefined;
+  return (
+    `SonarQube's "main" branch for ${target.sonar.projectKey} holds ${target.branch}'s code, not the repo's main: ` +
+    "the SonarQube Cloud free plan does not return results for other branches."
+  );
+}
+
 export function describeTarget(target: Target): string {
   if (target.sample) return "the sample app in this repository";
   return `${target.root}${target.branch ? ` (branch ${target.branch})` : ""}`;

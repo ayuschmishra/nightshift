@@ -42,6 +42,8 @@ export type CycleOptions = {
   scanSonar?: () => Promise<SonarSnapshot>;
   /** Why scanSonar is absent. */
   sonarUnavailable?: string;
+  /** A caveat for the report's SonarQube section. */
+  sonarNote?: string;
   groqUsage?: () => GroqModelUsage[];
   now?: () => Date;
   log?: (message: string) => void;
@@ -203,6 +205,7 @@ export async function runCycle(options: CycleOptions): Promise<CycleResult> {
     testsAfter,
     sonarBefore,
     sonarAfter,
+    sonarNote: options.sonarNote,
     groq: options.groqUsage?.() ?? [],
     filesBefore,
     filesAfter,

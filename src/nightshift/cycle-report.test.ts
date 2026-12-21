@@ -165,6 +165,13 @@ test("the markdown report carries every section the morning review needs", () =>
   assert.match(md, /- Tirion: 2 call\(s\), 1 failed, 1 changed nothing/);
 });
 
+test("the SonarQube section carries the branch note", () => {
+  const note = `SonarQube's "main" branch for ayuschmishra_ky holds nightshift-target's code`;
+  const md = renderCycleReport(buildCycleReport(fakeRun({ sonarNote: note })));
+  assert.match(md, /\| After \| OK \| 0 \| 12 \|\n\nNote: SonarQube's "main" branch for ayuschmishra_ky holds nightshift-target's code/);
+  assert.doesNotMatch(renderCycleReport(buildCycleReport(fakeRun())), /^Note: /m);
+});
+
 test("unifiedDiff gives git-style hunks and nothing for equal texts", () => {
   const before = Array.from({ length: 20 }, (_, i) => `line ${i}`).join("\n");
   const after = before.replace("line 3", "line three").replace("line 15", "line fifteen");
