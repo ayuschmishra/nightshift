@@ -27,6 +27,7 @@ import {
 } from "./outcome.js";
 import { createProviderFromModel } from "@future-agi/omega-core";
 import { limitProvider, type RateLimiter } from "./groq-limiter.js";
+import type { ModelPool } from "./groq-fallback.js";
 import { writeReport } from "./report.js";
 import { readSonarConfig, runSonarAnalysis, type SonarResult } from "./sonar.js";
 import {
@@ -78,6 +79,8 @@ export type DefaultDepsOptions = {
   skipSonar?: string;
   /** The repository to maintain; the sample app when absent. */
   target?: Target;
+  /** Groq models with their own budgets and fallback; replaces `limiter` for Omega's calls. */
+  pool?: ModelPool;
 };
 
 export function defaultDeps(
@@ -91,9 +94,22 @@ export function defaultDeps(
     : "missing" in sonarConfig
       ? { sonarUnavailable: `SonarQube not configured: ${sonarConfig.missing}` }
       : { sonar: (dir: string) => runSonarAnalysis(dir, sonarConfig) };
-  const { limiter, target } = options;
+  const { limiter, target, pool } = options;
+  const agentModel = pool ? pool.id : model;
   const providersFor = () =>
-    limiter && model ? [limitProvider(createProviderFromModel(model), limiter)] : undefined;
+    pool
+      ? [pool.provider()]
+      : limiter && model
+        ? [limitProvider(createProviderFromModel(model), limiter)]
+        : undefined;
+  const meter = limiter ?? pool?.limiters[0];
+  /** Records which model wrote the diagnosis. */
+  const diagnosis = (content: unknown): AnalyzeStepResult => {
+    const analysis = answerText(content);
+    const by = pool?.lastModel ?? model?.replace(/^groq:/, "");
+    if (pool) pool.limiters[0].log(`Diagnosis written by ${by ?? "no model (no call made)"}`);
+    return { analysis, model: by };
+  };
   if (target && !target.sample) {
     return {
       ...sonarDeps,
@@ -103,17 +119,18 @@ export function defaultDeps(
       repairRules: repairRulesFor(target),
       runTests: () => runTargetTests(target),
       runTirion: runTirionHeadless,
-      analyze: model
+      analyze: agentModel
         ? async (dir, failure) => {
+            if (pool) pool.lastModel = undefined;
             // The analyst reads the run that just failed rather than running a large suite again.
             const result = await explainTestFailures({
-              model,
+              model: agentModel,
               root: dir,
               providers: providersFor(),
               readableDirs: [...target.sourceDirs, ...target.protectedPaths.filter((p) => p.endsWith("/")).map((p) => p.slice(0, -1))],
-              runTests: () => trimmedFailure(failure, limiter),
+              runTests: () => trimmedFailure(failure, meter),
             });
-            return answerText(result.content);
+            return diagnosis(result.content);
           }
         : undefined,
       now: () => new Date(),
@@ -123,18 +140,17 @@ export function defaultDeps(
     ...sonarDeps,
     runTests: buildAndRunTests,
     runTirion: runTirionHeadless,
-    analyze: model
-      ? async (dir) =>
-          answerText(
-            (
-              await explainTestFailures({
-                model,
-                root: dir,
-                providers: providersFor(),
-                runTests: (r) => trimmedFailure(runProjectTests(r), limiter),
-              })
-            ).content,
-          )
+    analyze: agentModel
+      ? async (dir) => {
+          if (pool) pool.lastModel = undefined;
+          const result = await explainTestFailures({
+            model: agentModel,
+            root: dir,
+            providers: providersFor(),
+            runTests: (r) => trimmedFailure(runProjectTests(r), meter),
+          });
+          return diagnosis(result.content);
+        }
       : undefined,
     now: () => new Date(),
   };

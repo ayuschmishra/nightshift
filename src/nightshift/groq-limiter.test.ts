@@ -32,8 +32,8 @@ function clock(start = 1_000_000) {
 
 const LIMITS: RateLimits = { rpm: 2, rpd: 5, tpm: 10_000, tpd: 100_000 };
 
-test("default limits are 80% of Groq's free plan and env vars override them", () => {
-  assert.deepEqual(groqLimits({}), { rpm: 8, rpd: 80, tpm: 6400, tpd: 160_000 });
+test("default limits: 80% of the per-minute limits, 90 requests and 180K tokens a day; env vars override them", () => {
+  assert.deepEqual(groqLimits({}), { rpm: 8, rpd: 90, tpm: 6400, tpd: 180_000 });
   assert.equal(groqLimits({ GROQ_RPM: "25" }).rpm, 25);
   assert.equal(groqLimits({ GROQ_RPM: "nope" }).rpm, Math.floor(GROQ_FREE_LIMITS.rpm * 0.8));
 });

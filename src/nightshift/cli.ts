@@ -1,5 +1,7 @@
 import { join } from "node:path";
-import { RateLimiter, groqLimits } from "./groq-limiter.js";
+import { createProviderFromModel } from "@future-agi/omega-core";
+import { ModelPool, fallbackOrder } from "./groq-fallback.js";
+import { groqLimits } from "./groq-limiter.js";
 import { keepAwake, parseDuration } from "./keep-awake.js";
 import { createLogger } from "./logger.js";
 import { loadManifest, runCycle } from "./cycle.js";
@@ -32,7 +34,9 @@ Options:
   --model <vendor:model>  Omega model for the diagnosis (default OMEGA_MODEL, else
                           groq:openai/gpt-oss-120b when GROQ_API_KEY is set; none skips it)
 
-Groq calls are kept within GROQ_RPM/RPD/TPM/TPD (default 80% of the free-plan limits).`;
+Each Groq model has its own budget, GROQ_RPM/RPD/TPM/TPD (default 8 req/min, 6,400 tokens/min,
+90 req/day, 180,000 tokens/day). When one model's daily budget runs out, Omega falls back to the
+next of openai/gpt-oss-120b, qwen/qwen3.8-27b, openai/gpt-oss-20b.`;
 
 const [command = "run", ...rest] = process.argv.slice(2);
 const flag = (name: string) => {
@@ -52,13 +56,23 @@ const logFile =
     ? previousSession.logFile
     : join(paths(root).logs, `${runId(new Date()).replace(/^run-/, `${command}-`)}.log`);
 const log = createLogger(logFile);
-const limiter = model?.startsWith("groq:")
-  ? new RateLimiter(groqLimits(), { file: paths(root).groqUsage, log })
+// Groq models get their own daily budgets and fall back in order when one runs out.
+const pool = model?.startsWith("groq:")
+  ? new ModelPool({
+      models: fallbackOrder(model),
+      limits: groqLimits(),
+      makeProvider: (m) => createProviderFromModel(`groq:${m}`),
+      usageDir: paths(root).dir,
+      legacyUsageFile: paths(root).groqUsage,
+      log,
+    })
   : undefined;
+/** The first model's limiter: the session's Groq figures and the payload log use it. */
+const limiter = pool?.limiters[0];
 
 switch (command) {
   case "run": {
-    const result = await runNightshift(root, defaultDeps(model, root, { limiter, target }), log);
+    const result = await runNightshift(root, defaultDeps(model, root, { limiter, target, pool }), log);
     if (result.status === "busy") {
       console.error(`Another run is active (pid ${result.holder.pid}); not starting.`);
       process.exitCode = 1;
@@ -76,7 +90,7 @@ switch (command) {
       root,
       at: flag("--at") ?? process.env.NIGHTSHIFT_AT ?? "02:00",
       once: rest.includes("--once"),
-      deps: defaultDeps(model, root, { limiter, target }),
+      deps: defaultDeps(model, root, { limiter, target, pool }),
       signal: controller.signal,
       log,
     });
@@ -148,6 +162,7 @@ switch (command) {
         defaultDeps(model, root, {
           limiter,
           target,
+          pool,
           skipSonar: index === 0 || final ? undefined : "SonarQube runs on the first and final checks",
         }),
       signal: controller.signal,
@@ -179,19 +194,9 @@ switch (command) {
       manifest: loadManifest(root),
       timeCapMs: minutes * 60_000,
       depsFor: () =>
-        defaultDeps(model, root, { limiter, target, skipSonar: "the target is scanned before and after the cycle" }),
+        defaultDeps(model, root, { limiter, target, pool, skipSonar: "the target is scanned before and after the cycle" }),
       sonarUnavailable: "no SonarQube project configured for the target",
-      groqUsage: () =>
-        limiter && model
-          ? [
-              {
-                model: model.replace(/^groq:/, ""),
-                requests: limiter.stats.requests,
-                tokens: limiter.stats.tokens,
-                refused: limiter.stats.refused,
-              },
-            ]
-          : [],
+      groqUsage: () => pool?.usage() ?? [],
       log,
     });
     console.log(`\nReport: ${join(dir, "report.md")}`);

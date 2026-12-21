@@ -99,10 +99,13 @@ Each check runs the tests. If any fail: Omega diagnoses → Tirion repairs → t
 edits a test file or the agent code is rejected and flagged. SonarQube runs on the first and final
 checks. A check that overruns skips the slots it missed.
 
-- **Groq limits.** Every Omega call goes through a rate limiter set to 80% of Groq's free-plan limits
-  for `openai/gpt-oss-120b`: 8 requests/min, 80/day, 6,400 tokens/min, 160,000 tokens/day. Override
-  with `GROQ_RPM`, `GROQ_RPD`, `GROQ_TPM`, `GROQ_TPD`. Per-minute limits wait; a daily limit refuses
-  the call and the repair continues without a diagnosis. A 429 is retried after the wait Groq asks for.
+- **Groq limits.** Every Omega call goes through a rate limiter, one per model, each with its own
+  budget: 8 requests/min, 6,400 tokens/min, 90 requests/day and 180,000 tokens/day (Groq's free plan
+  allows 10/min, 8K/min, 100/day and 200K/day per model). Override with `GROQ_RPM`, `GROQ_RPD`,
+  `GROQ_TPM`, `GROQ_TPD`. Per-minute limits wait. When a model reaches its daily limit, Omega falls
+  back to the next of `openai/gpt-oss-120b`, `qwen/qwen3.8-27b`, `openai/gpt-oss-20b`, and the log
+  names the model behind each diagnosis; when all three are out, the repair continues without one.
+  A 429 is retried after the `retry-after` wait, up to 3 times.
 - **Model.** `--model`, else `OMEGA_MODEL`, else `groq:openai/gpt-oss-120b` when `GROQ_API_KEY` is set.
 - **Crash recovery.** Progress is saved after every step. If the process dies, run the same command
   again: it resumes the session on its original schedule and redoes the interrupted check.

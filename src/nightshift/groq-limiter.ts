@@ -19,17 +19,23 @@ export const GROQ_FREE_LIMITS: RateLimits = { rpm: 10, rpd: 100, tpm: 8000, tpd:
 /** Share of each limit the limiter allows itself, leaving room for other use of the same key. */
 export const HEADROOM = 0.8;
 
-/** The limits to enforce: GROQ_RPM, GROQ_RPD, GROQ_TPM, GROQ_TPD override 80% of the free plan. */
+/** Daily budget per model: 90% of the free plan's 100 requests and 200K tokens per day. */
+export const DEFAULT_DAILY_BUDGET = { rpd: 90, tpd: 180_000 } as const;
+
+/**
+ * The limits each model's limiter enforces: 80% of the per-minute limits and DEFAULT_DAILY_BUDGET
+ * per day. GROQ_RPM, GROQ_RPD, GROQ_TPM, GROQ_TPD override them.
+ */
 export function groqLimits(env: NodeJS.ProcessEnv = process.env): RateLimits {
-  const pick = (name: string, base: number) => {
+  const pick = (name: string, fallback: number) => {
     const value = Number(env[name]);
-    return Number.isFinite(value) && value > 0 ? value : Math.floor(base * HEADROOM);
+    return Number.isFinite(value) && value > 0 ? value : fallback;
   };
   return {
-    rpm: pick("GROQ_RPM", GROQ_FREE_LIMITS.rpm),
-    rpd: pick("GROQ_RPD", GROQ_FREE_LIMITS.rpd),
-    tpm: pick("GROQ_TPM", GROQ_FREE_LIMITS.tpm),
-    tpd: pick("GROQ_TPD", GROQ_FREE_LIMITS.tpd),
+    rpm: pick("GROQ_RPM", Math.floor(GROQ_FREE_LIMITS.rpm * HEADROOM)),
+    rpd: pick("GROQ_RPD", DEFAULT_DAILY_BUDGET.rpd),
+    tpm: pick("GROQ_TPM", Math.floor(GROQ_FREE_LIMITS.tpm * HEADROOM)),
+    tpd: pick("GROQ_TPD", DEFAULT_DAILY_BUDGET.tpd),
   };
 }
 
