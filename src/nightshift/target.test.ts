@@ -9,6 +9,7 @@ import type { RepairStepResult } from "./outcome.js";
 import { summarizeTests } from "./report.js";
 import {
   assertTargetBranch,
+  currentBranch,
   isProtectedIn,
   loadTarget,
   repairRulesFor,
@@ -66,6 +67,15 @@ test("a target on the wrong branch is refused", () => {
   const { target } = kyLike();
   assert.throws(() => assertTargetBranch(target, () => "main"), /on branch "main", not "nightshift-target"/);
   assert.doesNotThrow(() => assertTargetBranch(target, () => "nightshift-target"));
+});
+
+test("the branch is read from .git/HEAD, including in a worktree", () => {
+  const repo = makeFixtureRoot({ ".git/HEAD": "ref: refs/heads/nightshift-target\n" });
+  assert.equal(currentBranch(repo), "nightshift-target");
+  const worktree = makeFixtureRoot({ ".git": `gitdir: ${join(repo, ".git")}\n` });
+  assert.equal(currentBranch(worktree), "nightshift-target");
+  const detached = makeFixtureRoot({ ".git/HEAD": "0123456789abcdef\n" });
+  assert.equal(currentBranch(detached), "HEAD");
 });
 
 test("ava output is summarized with its failing test names", () => {

@@ -213,7 +213,7 @@ const STEPS: Record<StepName, (ctx: StepContext) => Promise<StepOutcome>> = {
     const result: RepairStepResult = {
       tirion: { ...tirion, stderr: tirion.stderr.slice(-MAX_STDERR_CHARS) },
       changedFiles: changed,
-      protectedChanges: changed.filter(deps.isProtected ?? isProtectedPath),
+      protectedChanges: changed.filter((path) => (deps.isProtected ?? isProtectedPath)(path)),
     };
     return { status: "done", result };
   },

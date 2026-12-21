@@ -35,8 +35,17 @@ export function summarizeTests(output: string): TestSummary {
   let fail = count("fail");
   if (tests === undefined) {
     // ava: "1562 tests passed", or "6 tests failed" (it prints no pass count then).
-    const avaPassed = /(\d+) tests? passed/.exec(output);
-    const avaFailed = /(\d+) tests? failed/.exec(output);
+    const lines = output.split(/\r?\n/).map((line) => line.trim());
+    const avaCount = (word: string) => {
+      const re = new RegExp(`^(\\d+) tests? ${word}$`);
+      for (const line of lines) {
+        const match = re.exec(line);
+        if (match) return match;
+      }
+      return null;
+    };
+    const avaPassed = avaCount("passed");
+    const avaFailed = avaCount("failed");
     if (avaPassed || avaFailed) {
       fail = avaFailed ? Number(avaFailed[1]) : 0;
       pass = avaPassed ? Number(avaPassed[1]) : undefined;

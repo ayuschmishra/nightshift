@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 import type { RepairRules } from "../agent/repair-agent.js";
 import type { TestRunResult } from "../agent/suite-runner.js";
@@ -60,10 +60,17 @@ export function describeTarget(target: Target): string {
   return `${target.root}${target.branch ? ` (branch ${target.branch})` : ""}`;
 }
 
+/** The checked-out branch, read from .git/HEAD (no git process); "HEAD" when detached. */
 export function currentBranch(root: string): string {
-  const git = spawnSync("git", ["rev-parse", "--abbrev-ref", "HEAD"], { cwd: root, encoding: "utf8" });
-  if (git.status !== 0) throw new Error(`cannot read the git branch of ${root}: ${git.stderr.trim()}`);
-  return git.stdout.trim();
+  let gitDir = resolve(root, ".git");
+  if (!existsSync(gitDir)) throw new Error(`${root} is not a git repository`);
+  if (statSync(gitDir).isFile()) {
+    // A worktree: .git is a file holding "gitdir: <path>".
+    const pointer = readFileSync(gitDir, "utf8").trim().replace(/^gitdir:\s*/, "");
+    gitDir = isAbsolute(pointer) ? pointer : resolve(root, pointer);
+  }
+  const head = readFileSync(resolve(gitDir, "HEAD"), "utf8").trim();
+  return head.startsWith("ref: refs/heads/") ? head.slice("ref: refs/heads/".length) : "HEAD";
 }
 
 /** Throws unless the target repository is on its configured branch. */
