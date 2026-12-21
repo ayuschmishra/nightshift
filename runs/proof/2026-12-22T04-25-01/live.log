@@ -1,0 +1,16 @@
+2026-12-22 04:25:01 +05:30 Live log: C:\Users\ASUS\Desktop\nightshift\runs\2026-12-22T04-25-01\live.log
+2026-12-22 04:25:01 +05:30 [loop 1] Loop 1 starting.
+2026-12-22 04:25:01 +05:30 [loop 1] Resuming interrupted run run-20261222-034734 (stale lock from pid 37072).
+2026-12-22 04:25:01 +05:30 [loop 1] Step analyze [diagnose] (attempt 2)...
+2026-12-22 04:25:02 +05:30 [loop 1] Step analyze: skipped (Omega analysis failed: Model provider groq:openai/gpt-oss-120b failed: 400 {"error":{"message":"Parsing failed. The model generated output that could not be parsed. Please adjust your prompt. See 'failed_generation' for more details.","type":"invalid_request_error","code":"output_parse_failed","failed_generation":"Many failing tests related to retry logic. Need to inspect source for retry handling."}}
+)
+2026-12-22 04:25:02 +05:30 [loop 1] Step repair [repair] (attempt 1)...
+2026-12-22 04:25:51 +05:30 [loop 1] Step repair: done
+2026-12-22 04:25:51 +05:30 [loop 1] Step verify [verify] (attempt 1)...
+2026-12-22 04:26:39 +05:30 [loop 1] Step verify: done
+2026-12-22 04:26:39 +05:30 [loop 1] Step sonar [sonar] (attempt 1)...
+2026-12-22 04:26:39 +05:30 [loop 1] Step sonar: skipped (the target is scanned before and after the cycle)
+2026-12-22 04:26:39 +05:30 [loop 1] Loop 1: repaired; failing 7 -> 0; Omega skipped (Omega analysis failed: Model provider groq:openai/gpt-oss-120b failed: 400 {"error":{"message":"Parsing failed. The model generated output that could not be parsed. Please adjust your prompt. See 'failed_generation' for more details.","type":"invalid_request_error","code":"output_parse_failed","failed_generation":"Many failing tests related to retry logic. Need to inspect source for retry handling."}}
+); Tirion exit 0, changed source/utils/merge.ts, source/utils/normalize.ts
+2026-12-22 04:26:39 +05:30 Cycle ended: done after 1 loop(s).
+2026-12-22 04:26:39 +05:30 Morning report: C:\Users\ASUS\Desktop\nightshift\runs\2026-12-22T04-25-01\report.md

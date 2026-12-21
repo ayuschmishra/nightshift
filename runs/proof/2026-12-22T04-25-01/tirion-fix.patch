@@ -1,0 +1,26 @@
+diff --git a/source/utils/merge.ts b/source/utils/merge.ts
+index 68140fa..a0a2b3a 100644
+--- a/source/utils/merge.ts
++++ b/source/utils/merge.ts
+@@ -447,6 +447,8 @@ const deepMergeInternal = <T>(isRoot: boolean, ...sources: Array<Partial<T> | un
+ 				// happens to contain a `retry` key (e.g. a `json` request body).
+ 				if (isRoot && key === 'retry' && isObject(value) && !isReplace && typeof returnValue[key] === 'number') {
+ 					returnValue = {...returnValue, [key]: {limit: returnValue[key]}};
++				} else if (isRoot && key === 'retry' && typeof value === 'number' && !isReplace && isNonArrayObject(returnValue[key])) {
++					value = {limit: value};
+ 				}
+ 
+ 				if (isRoot && key === 'retry' && isPlainObject(value) && (isReplace || !isMergeable(returnValue[key]))) {
+diff --git a/source/utils/normalize.ts b/source/utils/normalize.ts
+index 6c31337..6ac5ced 100644
+--- a/source/utils/normalize.ts
++++ b/source/utils/normalize.ts
+@@ -4,7 +4,7 @@ import type {InternalOptions, RequestHttpMethod} from '../types/options.js';
+ import {isNonArrayObject, isNonNegativeNumber} from './is.js';
+ 
+ export const normalizeRequestMethod = (input: string): string =>
+-	requestMethods.includes(input as RequestHttpMethod) ? input.toUpperCase() : input;
++	requestMethods.includes(input.toLowerCase() as RequestHttpMethod) ? input.toUpperCase() : input;
+ 
+ const caseInsensitiveMethods = new Set<string>([...requestMethods, 'options', 'trace']);
+ 

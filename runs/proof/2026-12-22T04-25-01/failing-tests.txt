@@ -1,0 +1,292 @@
+  âœ˜ [fail]: methods â€º mixed-case standard method is uppercased Rejected promise returned by test
+  âœ˜ [fail]: retry â€º retry - init hook sees a numeric `retry` merged into the object defaults
+  âœ˜ [fail]: retry â€º retry - number, object, number chain keeps the object options and the last limit
+  âœ˜ [fail]: retry â€º retry - extending an object `retry` with a number keeps the other options
+  âœ˜ [fail]: retry â€º retry - numeric `retry` in per-request options keeps object defaults
+  âœ˜ [fail]: retry â€º retry - extending an object `retry` with a number keeps custom status codes
+  âœ˜ [fail]: retry â€º retry - extending an object `retry` with a number keeps `shouldRetry`
+7 failing test(s):
+
+## methods â€º mixed-case standard method is uppercased
+  Rejected promise returned by test. Reason:
+  HTTPError {
+    data: undefined,
+    options: {
+      context: {},
+      duplex: 'half',
+      headers: Headers {},
+      method: 'Patch',
+      prefix: '',
+      referrer: undefined,
+      referrerPolicy: undefined,
+      retry: {
+        afterStatusCodes: Array [ â€¦ ],
+        backoffLimit: Infinity,
+        delay: Function delay {},
+        jitter: undefined,
+        limit: 2,
+        maxRetryAfter: Infinity,
+        methods: Array [ â€¦ ],
+        retryOnTimeout: false,
+        statusCodes: Array [ â€¦ ],
+      },
+      signal: AbortSignal {
+        [Symbol(kEvents)]: SafeMap @Map { â€¦ },
+        [Symbol(events.maxEventTargetListeners)]: 0,
+at Ky.#run (M:\ky\source\core\Ky.ts:658:33)
+at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+at async <anonymous> (M:\ky\source\core\Ky.ts:390:16)
+at async Promise.result.<computed> (M:\ky\source\core\Ky.ts:418:22)
+at async <anonymous> (M:\ky\test\methods.ts:105:7)
+â€º <anonymous> (test/retry.ts:1596:4)
+â€º <anonymous> (test/retry.ts:1513:4)
+â€º <anonymous> (test/retry.ts:1455:4)
+â€º <anonymous> (test/retry.ts:1472:4)
+â€º <anonymous> (test/retry.ts:1530:4)
+â€º <anonymous> (test/retry.ts:1556:4)
+
+## retry â€º retry - init hook sees a numeric `retry` merged into the object defaults
+  test\retry.ts:1596
+   1595:
+   1596:   t.deepEqual(initRetry, {methods: ['post'], limit: 3});
+   1597: });
+  Difference (- actual, + expected):
+  - 3
+  + {
+  +   limit: 3,
+  +   methods: [
+  +     'post',
+  +   ],
+  + }
+  retry â€º retry - number, object, number chain keeps the object options and the last limit
+  test\retry.ts:1513
+   1512:
+   1513:   t.deepEqual(normalizedRetry, {limit: 1, methods: ['post']});
+   1514: });
+  Difference (- actual, + expected):
+    {
+      limit: 1,
+      methods: [
+  -     'get',
+  +     'post',
+  -     'put',
+  -     'head',
+â€º <anonymous> (test/retry.ts:1596:4)
+â€º <anonymous> (test/retry.ts:1513:4)
+â€º <anonymous> (test/retry.ts:1455:4)
+â€º <anonymous> (test/retry.ts:1472:4)
+â€º <anonymous> (test/retry.ts:1530:4)
+â€º <anonymous> (test/retry.ts:1556:4)
+
+## retry â€º retry - number, object, number chain keeps the object options and the last limit
+  test\retry.ts:1513
+   1512:
+   1513:   t.deepEqual(normalizedRetry, {limit: 1, methods: ['post']});
+   1514: });
+  Difference (- actual, + expected):
+    {
+      limit: 1,
+      methods: [
+  -     'get',
+  +     'post',
+  -     'put',
+  -     'head',
+  -     'delete',
+  -     'options',
+  -     'trace',
+  -     'query',
+      ],
+    }
+  retry â€º retry - extending an object `retry` with a number keeps the other options
+  test\retry.ts:1455
+   1454:   });
+   1455:   t.is(requestCount, 4);
+   1456: });
+  Difference (- actual, + expected):
+  - 1
+â€º <anonymous> (test/retry.ts:1513:4)
+â€º <anonymous> (test/retry.ts:1455:4)
+â€º <anonymous> (test/retry.ts:1472:4)
+â€º <anonymous> (test/retry.ts:1530:4)
+â€º <anonymous> (test/retry.ts:1556:4)
+
+## retry â€º retry - extending an object `retry` with a number keeps the other options
+  test\retry.ts:1455
+   1454:   });
+   1455:   t.is(requestCount, 4);
+   1456: });
+  Difference (- actual, + expected):
+  - 1
+  + 4
+  retry â€º retry - numeric `retry` in per-request options keeps object defaults
+  test\retry.ts:1472
+   1471:   });
+   1472:   t.is(requestCount, 2);
+   1473: });
+  Difference (- actual, + expected):
+  - 1
+  + 2
+  retry â€º retry - extending an object `retry` with a number keeps custom status codes
+  test\retry.ts:1530
+   1529:   });
+   1530:   t.is(requestCount, 3);
+   1531: });
+  Difference (- actual, + expected):
+  - 1
+  + 3
+  retry â€º retry - extending an object `retry` with a number keeps `shouldRetry`
+  test\retry.ts:1556
+â€º <anonymous> (test/retry.ts:1455:4)
+â€º <anonymous> (test/retry.ts:1472:4)
+â€º <anonymous> (test/retry.ts:1530:4)
+â€º <anonymous> (test/retry.ts:1556:4)
+
+...and 3 more failing test(s) omitted to fit the token cap.
+...[truncated]
+tatusCodes: Array [ â€¦ ],
+      },
+      signal: AbortSignal {
+        [Symbol(kEvents)]: SafeMap @Map { â€¦ },
+        [Symbol(events.maxEventTargetListeners)]: 0,
+        [Symbol(events.maxEventTargetListenersWarned)]: false,
+        [Symbol(kHandlers)]: undefined,
+        [Symbol(kAborted)]: false,
+        [Symbol(kReason)]: undefined,
+        [Symbol(kComposite)]: false,
+      },
+    },
+    request: Request {
+      [Symbol(abortController)]: AbortController {},
+    },
+    response: Response {},
+    message: 'Request failed with status code 400 Bad Request: Patch http://localhost:61739/',
+  }
+
+  HTTPError: Request failed with status code 400 Bad Request: Patch http://localhost:61739/
+      at Ky.#run (M:\ky\source\core\Ky.ts:658:33)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async <anonymous> (M:\ky\source\core\Ky.ts:390:16)
+      at async Promise.result.<computed> (M:\ky\source\core\Ky.ts:418:22)
+      at async <anonymous> (M:\ky\test\methods.ts:105:7)
+
+
+
+  retry â€º retry - init hook sees a numeric `retry` merged into the object defaults
+
+  test\retry.ts:1596
+
+   1595:                                                         
+   1596:   t.deepEqual(initRetry, {methods: ['post'], limit: 3});
+   1597: });                                                     
+
+  Difference (- actual, + expected):
+
+  - 3
+  + {
+  +   limit: 3,
+  +   methods: [
+  +     'post',
+  +   ],
+  + }
+
+  â€º <anonymous> (test/retry.ts:1596:4)
+
+
+
+  retry â€º retry - number, object, number chain keeps the object options and the last limit
+
+  test\retry.ts:1513
+
+   1512:                                                               
+   1513:   t.deepEqual(normalizedRetry, {limit: 1, methods: ['post']});
+   1514: });                                                           
+
+  Difference (- actual, + expected):
+
+    {
+      limit: 1,
+      methods: [
+  -     'get',
+  +     'post',
+  -     'put',
+  -     'head',
+  -     'delete',
+  -     'options',
+  -     'trace',
+  -     'query',
+      ],
+    }
+
+  â€º <anonymous> (test/retry.ts:1513:4)
+
+
+
+  retry â€º retry - extending an object `retry` with a number keeps the other options
+
+  test\retry.ts:1455
+
+   1454:   });                   
+   1455:   t.is(requestCount, 4);
+   1456: });                     
+
+  Difference (- actual, + expected):
+
+  - 1
+  + 4
+
+  â€º <anonymous> (test/retry.ts:1455:4)
+
+
+
+  retry â€º retry - numeric `retry` in per-request options keeps object defaults
+
+  test\retry.ts:1472
+
+   1471:   });                   
+   1472:   t.is(requestCount, 2);
+   1473: });                     
+
+  Difference (- actual, + expected):
+
+  - 1
+  + 2
+
+  â€º <anonymous> (test/retry.ts:1472:4)
+
+
+
+  retry â€º retry - extending an object `retry` with a number keeps custom status codes
+
+  test\retry.ts:1530
+
+   1529:   });                   
+   1530:   t.is(requestCount, 3);
+   1531: });                     
+
+  Difference (- actual, + expected):
+
+  - 1
+  + 3
+
+  â€º <anonymous> (test/retry.ts:1530:4)
+
+
+
+  retry â€º retry - extending an object `retry` with a number keeps `shouldRetry`
+
+  test\retry.ts:1556
+
+   1555:   });                       
+   1556:   t.is(requestCount, 1);    
+   1557:   t.is(shouldRetryCalls, 1);
+
+  Difference (- actual, + expected):
+
+  - 4
+  + 1
+
+  â€º <anonymous> (test/retry.ts:1556:4)
+
+  â”€
+
+  7 tests failed

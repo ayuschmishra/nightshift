@@ -1,0 +1,127 @@
+{
+  "startedAt": "2026-12-21T22:55:01.529Z",
+  "finishedAt": "2026-12-21T22:56:39.074Z",
+  "durationMinutes": 1.6,
+  "endedBy": "done",
+  "totalLoops": 1,
+  "target": {
+    "root": "M:/ky",
+    "branch": "nightshift-target"
+  },
+  "bugs": [
+    {
+      "sha": "895086407b7165eb4d46cce470a3ffa27a23bac7",
+      "message": "Fix mixed-case standard `method` values not being uppercased",
+      "fixed": true,
+      "fixedInLoop": 1,
+      "verdict": "match",
+      "stillFailing": [],
+      "tirionDiff": "--- a/source/utils/normalize.ts\n+++ b/source/utils/normalize.ts\n@@ -4,7 +4,7 @@\n import {isNonArrayObject, isNonNegativeNumber} from './is.js';\n \n export const normalizeRequestMethod = (input: string): string =>\n-\trequestMethods.includes(input as RequestHttpMethod) ? input.toUpperCase() : input;\n+\trequestMethods.includes(input.toLowerCase() as RequestHttpMethod) ? input.toUpperCase() : input;\n \n const caseInsensitiveMethods = new Set<string>([...requestMethods, 'options', 'trace']);\n \n",
+      "originalDiff": "diff --git a/source/utils/normalize.ts b/source/utils/normalize.ts\nindex e05cbe4..c335dbb 100644\n--- a/source/utils/normalize.ts\n+++ b/source/utils/normalize.ts\n@@ -3,7 +3,7 @@ import type {RetryOptions} from '../types/retry.js';\n import type {HttpMethod, InternalOptions, RequestHttpMethod} from '../types/options.js';\n \n export const normalizeRequestMethod = (input: string): string =>\n-\trequestMethods.includes(input as RequestHttpMethod) ? input.toUpperCase() : input;\n+\trequestMethods.includes(input.toLowerCase() as RequestHttpMethod) ? input.toUpperCase() : input;\n \n const retryMethods: HttpMethod[] = ['get', 'put', 'head', 'delete', 'options', 'trace', 'query'];\n \n"
+    },
+    {
+      "sha": "ee3dec1ac01db18a6ea245109d2f616433b25660",
+      "message": "Fix extending an object `retry` with a number dropping the other retry options",
+      "fixed": true,
+      "fixedInLoop": 1,
+      "verdict": "different-but-passing",
+      "stillFailing": [],
+      "tirionDiff": "--- a/source/utils/merge.ts\n+++ b/source/utils/merge.ts\n@@ -447,6 +447,8 @@\n \t\t\t\t// happens to contain a `retry` key (e.g. a `json` request body).\n \t\t\t\tif (isRoot && key === 'retry' && isObject(value) && !isReplace && typeof returnValue[key] === 'number') {\n \t\t\t\t\treturnValue = {...returnValue, [key]: {limit: returnValue[key]}};\n+\t\t\t\t} else if (isRoot && key === 'retry' && typeof value === 'number' && !isReplace && isNonArrayObject(returnValue[key])) {\n+\t\t\t\t\tvalue = {limit: value};\n \t\t\t\t}\n \n \t\t\t\tif (isRoot && key === 'retry' && isPlainObject(value) && (isReplace || !isMergeable(returnValue[key]))) {\n",
+      "originalDiff": "diff --git a/source/utils/merge.ts b/source/utils/merge.ts\nindex 3ae37b2..401cba8 100644\n--- a/source/utils/merge.ts\n+++ b/source/utils/merge.ts\n@@ -310,11 +310,17 @@ const deepMergeInternal = <T>(isRoot: boolean, ...sources: Array<Partial<T> | un\n \n \t\t\t\t// `retry` accepts a number as shorthand for `{limit: number}`. Expand it before\n \t\t\t\t// merging so extending a numeric `retry` with an object keeps the limit instead\n-\t\t\t\t// of dropping it (e.g. `ky.create({retry: 3}).extend({retry: {methods: ['get']}})`).\n+\t\t\t\t// of dropping it (e.g. `ky.create({retry: 3}).extend({retry: {methods: ['get']}})`),\n+\t\t\t\t// and extending an object `retry` with a number keeps the other options\n+\t\t\t\t// (e.g. `ky.create({retry: {methods: ['post']}}).extend({retry: 3})`).\n \t\t\t\t// Scoped to the root options level so it never rewrites nested user data that\n \t\t\t\t// happens to contain a `retry` key (e.g. a `json` request body).\n-\t\t\t\tif (isRoot && key === 'retry' && isObject(value) && !isReplace && typeof returnValue[key] === 'number') {\n-\t\t\t\t\treturnValue = {...returnValue, [key]: {limit: returnValue[key]}};\n+\t\t\t\tif (isRoot && key === 'retry' && !isReplace) {\n+\t\t\t\t\tif (isObject(value) && typeof returnValue[key] === 'number') {\n+\t\t\t\t\t\treturnValue = {...returnValue, [key]: {limit: returnValue[key]}};\n+\t\t\t\t\t} else if (typeof value === 'number' && isObject(returnValue[key])) {\n+\t\t\t\t\t\tvalue = {limit: value};\n+\t\t\t\t\t}\n \t\t\t\t}\n \n \t\t\t\tif (!isReplace && isMergeable(returnValue[key]) && isMergeable(value)) {\n"
+    }
+  ],
+  "tests": {
+    "before": {
+      "passed": false,
+      "exitCode": 1,
+      "fail": 7,
+      "failing": [
+        "methods › mixed-case standard method is uppercased",
+        "retry › retry - init hook sees a numeric `retry` merged into the object defaults",
+        "retry › retry - number, object, number chain keeps the object options and the last limit",
+        "retry › retry - extending an object `retry` with a number keeps the other options",
+        "retry › retry - numeric `retry` in per-request options keeps object defaults",
+        "retry › retry - extending an object `retry` with a number keeps custom status codes",
+        "retry › retry - extending an object `retry` with a number keeps `shouldRetry`"
+      ]
+    },
+    "after": {
+      "passed": true,
+      "exitCode": 0,
+      "tests": 1562,
+      "pass": 1562,
+      "fail": 0,
+      "failing": []
+    }
+  },
+  "sonar": {
+    "before": {
+      "status": "skipped",
+      "reason": "SONAR_TOKEN is not set"
+    },
+    "after": {
+      "status": "skipped",
+      "reason": "SONAR_TOKEN is not set"
+    },
+    "note": "SonarQube's \"main\" branch for ayuschmishra_ky holds nightshift-target's code, not the repo's main: the SonarQube Cloud free plan does not return results for other branches."
+  },
+  "groq": {
+    "models": [
+      {
+        "model": "openai/gpt-oss-120b",
+        "requests": 1,
+        "tokens": 415,
+        "refused": 0
+      },
+      {
+        "model": "qwen/qwen3.8-27b",
+        "requests": 0,
+        "tokens": 0,
+        "refused": 0
+      },
+      {
+        "model": "openai/gpt-oss-20b",
+        "requests": 0,
+        "tokens": 0,
+        "refused": 0
+      }
+    ],
+    "totalRequests": 1,
+    "totalTokens": 415,
+    "diagnosedBy": [
+      "none (Omega analysis failed: Model provider groq:openai/gpt-oss-120b failed: 400 {\"error\":{\"message\":\"Parsing failed. The model generated output that could not be parsed. Please adjust your prompt. See 'failed_generation' for more details.\",\"type\":\"invalid_request_error\",\"code\":\"output_parse_failed\",\"failed_generation\":\"Many failing tests related to retry logic. Need to inspect source for retry handling.\"}}\n)"
+    ]
+  },
+  "tirion": {
+    "calls": 1,
+    "failedCalls": 0,
+    "loopsWithNoChange": 0
+  },
+  "loops": [
+    {
+      "index": 1,
+      "runId": "run-20261222-034734",
+      "startedAt": "2026-12-21T22:55:01.533Z",
+      "finishedAt": "2026-12-21T22:56:39.072Z",
+      "outcome": "repaired",
+      "failingBefore": [
+        "methods › mixed-case standard method is uppercased",
+        "retry › retry - init hook sees a numeric `retry` merged into the object defaults",
+        "retry › retry - number, object, number chain keeps the object options and the last limit",
+        "retry › retry - extending an object `retry` with a number keeps the other options",
+        "retry › retry - numeric `retry` in per-request options keeps object defaults",
+        "retry › retry - extending an object `retry` with a number keeps custom status codes",
+        "retry › retry - extending an object `retry` with a number keeps `shouldRetry`"
+      ],
+      "failingAfter": [],
+      "tirionRan": true,
+      "tirionExitCode": 0,
+      "changedFiles": [
+        "source/utils/merge.ts",
+        "source/utils/normalize.ts"
+      ],
+      "omegaNote": "Omega analysis failed: Model provider groq:openai/gpt-oss-120b failed: 400 {\"error\":{\"message\":\"Parsing failed. The model generated output that could not be parsed. Please adjust your prompt. See 'failed_generation' for more details.\",\"type\":\"invalid_request_error\",\"code\":\"output_parse_failed\",\"failed_generation\":\"Many failing tests related to retry logic. Need to inspect source for retry handling.\"}}\n"
+    }
+  ],
+  "needsHuman": []
+}
