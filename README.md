@@ -36,19 +36,20 @@ Method → Automatic Analysis**; the scanner here cannot run while it is on.
 
 ### Target repository (ky)
 
-`nightshift.config.json` points nightshift at a real repository: `../ky` (a clone of
+`nightshift.config.json` points nightshift at a real repository: `M:\ky` (a clone of
 https://github.com/ayuschmishra/ky) on branch `nightshift-target`, which carries reverted bug fixes.
 The answers live in `runs/target-manifest.json`, outside ky. Delete `nightshift.config.json` to go
-back to the sample app.
+back to the sample app. Clone ky to a local disk outside any synced folder (see "Google Drive and
+hard links" below); to use another location, change `target.path`.
 
 ```sh
-git clone https://github.com/ayuschmishra/ky ../ky
-cd ../ky && git switch nightshift-target && npm install && npx playwright install chromium
+git clone -b nightshift-target https://github.com/ayuschmishra/ky M:\ky
+cd M:\ky && npm install
 ```
 
 ### Tirion permission rule for ky (required, not committed)
 
-The repair runs Tirion headlessly in `../ky`. With no rule, every edit needs a person to approve it,
+The repair runs Tirion headlessly in `M:\ky`. With no rule, every edit needs a person to approve it,
 so a headless run is refused and changes nothing. Add this rule to Tirion's **Local** settings for the
 ky workspace, which live on your machine only and are never committed:
 
@@ -63,8 +64,9 @@ deny = [
 ```
 
 The file is `$TIRION_HOME/workspaces/<ky workspace dir>/config/local-settings.toml`; on Windows that is
-usually `%LOCALAPPDATA%\Tirion\workspaces\ky-<hash>\config\local-settings.toml`. Run
-`tirion storage paths` from `../ky` to find the folder. Check the rule from `../ky`:
+usually `%LOCALAPPDATA%\Tirion\workspaces\ky-<hash>\config\local-settings.toml`. Each clone gets its own
+workspace folder, so a new clone needs the rule again. Run `tirion -C M:\ky storage paths` to find
+the folder (its `workspace root` line). Check the rule from `M:\ky`:
 
 ```sh
 tirion permissions check edit --target source/utils/normalize.ts   # Allow
@@ -88,8 +90,8 @@ sent without a branch name. The morning report says the same under its SonarQube
 
 If ky sits in a folder Google Drive syncs (such as the Desktop), Drive hard-links its files into
 `.tmp.driveupload`. Tirion then cannot verify ky's `AGENTS.md` and refuses every edit with
-`instruction_scope_unavailable`. Check with `fsutil hardlink list ..\ky\AGENTS.md`; keep ky outside
-synced folders.
+`instruction_scope_unavailable`. Check with `fsutil hardlink list M:\ky\AGENTS.md`: it must print one path. Keep ky outside
+synced folders; `M:\ky` is on a local NTFS disk for this reason.
 
 > In Windows PowerShell, if script execution policy blocks `npm`, use `npm.cmd` in every command below.
 

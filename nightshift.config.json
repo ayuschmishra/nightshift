@@ -1,6 +1,6 @@
 {
   "target": {
-    "path": "../ky",
+    "path": "M:/ky",
     "branch": "nightshift-target",
     "testCommand": "npx ava --concurrency=2 \"test/**\" \"!test/browser.ts\"",
     "sourceDirs": ["source"],

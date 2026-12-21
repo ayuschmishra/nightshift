@@ -156,6 +156,41 @@ test("read_file sends only the relevant snippet of a long file", () => {
   assert.match(readSourceSnippet(root, "source/merge.ts", ["source"], { around: "nowhere" }), /no line of source\/merge\.ts contains/);
 });
 
+test("through the model pool, the whole request (system prompt, history, source snippets, tools) stays under each model's cap", async () => {
+  const sent: { model: string; chars: number }[] = [];
+  const limits: RateLimits = { rpm: 100, rpd: 90, tpm: 6400, tpd: 180_000 };
+  const pool = new ModelPool({
+    models: ["openai/gpt-oss-120b", "qwen/qwen3.8-27b"],
+    limits,
+    makeProvider: (model) =>
+      ({
+        id: `groq:${model}`,
+        supports: ["text"],
+        async generate(request: { messages: unknown[]; tools: unknown }) {
+          sent.push({ model, chars: JSON.stringify(request.messages).length + JSON.stringify(request.tools).length });
+          return { content: "diagnosis", usage: { totalTokens: 500 } };
+        },
+      }) as unknown as ModelProvider,
+  });
+  // Roughly the 71 KB request Groq refused with a 413: a long system prompt, earlier turns and file reads.
+  const messages: { role: string; content: string; toolCalls?: unknown[] }[] = [
+    { role: "system", content: `You are a test-failure analyst. ${big(3000, "s")}` },
+    { role: "user", content: "Run the tests. If any fail, find and explain the cause." },
+  ];
+  for (let turn = 0; turn < 6; turn++) {
+    messages.push({ role: "assistant", content: "", toolCalls: [{ id: `c${turn}`, name: "read_file", arguments: {} }] });
+    messages.push({ role: "tool", content: `source/utils/merge.ts lines: ${big(11_000, "m")}` });
+  }
+  const request = { messages, tools: [{ name: "read_file", description: big(800, "d") }] };
+  assert.ok(requestTokens(request) > 16_000, "the request starts over the size Groq refused");
+
+  await pool.provider().generate(request as never);
+
+  assert.equal(sent.length, 1);
+  assert.ok(sent[0].chars / 4 <= requestBudget(limits), `${Math.ceil(sent[0].chars / 4)} tokens sent`);
+  assert.ok(sent[0].chars < 69_717, "under the byte limit the 413 named");
+});
+
 test("the target's SonarQube scan is its own project, with its work files outside the target repo", () => {
   const settings = {
     organization: "ayuschmishra",
