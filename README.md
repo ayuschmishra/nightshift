@@ -34,6 +34,46 @@ SonarQube Cloud settings (organization `ayuschmishra`, project `ayuschmishra_nig
 `sonar-project.properties`. In the SonarQube Cloud project, turn off **Administration → Analysis
 Method → Automatic Analysis**; the scanner here cannot run while it is on.
 
+### Target repository (ky)
+
+`nightshift.config.json` points nightshift at a real repository: `../ky` (a clone of
+https://github.com/ayuschmishra/ky) on branch `nightshift-target`, which carries reverted bug fixes.
+The answers live in `runs/target-manifest.json`, outside ky. Delete `nightshift.config.json` to go
+back to the sample app.
+
+```sh
+git clone https://github.com/ayuschmishra/ky ../ky
+cd ../ky && git switch nightshift-target && npm install && npx playwright install chromium
+```
+
+### Tirion permission rule for ky (required, not committed)
+
+The repair runs Tirion headlessly in `../ky`. With no rule, every edit needs a person to approve it,
+so a headless run is refused and changes nothing. Add this rule to Tirion's **Local** settings for the
+ky workspace, which live on your machine only and are never committed:
+
+```toml
+[permissions]
+allow = ["Edit(source/**)"]
+deny = [
+  "Edit(test/**)", "Edit(test-d/**)",
+  "Edit(package.json)", "Edit(package-lock.json)",
+  "Edit(tsconfig.json)", "Edit(tsconfig.dist.json)", "Edit(tsconfig.test.json)",
+]
+```
+
+The file is `$TIRION_HOME/workspaces/<ky workspace dir>/config/local-settings.toml`; on Windows that is
+usually `%LOCALAPPDATA%\Tirion\workspaces\ky-<hash>\config\local-settings.toml`. Run
+`tirion storage paths` from `../ky` to find the folder. Check the rule from `../ky`:
+
+```sh
+tirion permissions check edit --target source/utils/normalize.ts   # Allow
+tirion permissions check edit --target test/retry.ts               # Deny
+```
+
+The rule covers edits only: Tirion's own shell commands in ky still ask, so nightshift's verify step
+reruns the tests after each repair.
+
 > In Windows PowerShell, if script execution policy blocks `npm`, use `npm.cmd` in every command below.
 
 ## Commands
