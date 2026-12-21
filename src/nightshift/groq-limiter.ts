@@ -1,0 +1,243 @@
+import { existsSync, readFileSync } from "node:fs";
+import { setTimeout as delay } from "node:timers/promises";
+import type { ModelProvider } from "@future-agi/omega-core";
+import { writeJsonAtomic } from "./state.js";
+
+export type RateLimits = {
+  /** Requests per minute. */
+  rpm: number;
+  /** Requests per day (rolling 24 hours). */
+  rpd: number;
+  /** Tokens per minute. */
+  tpm: number;
+  /** Tokens per day (rolling 24 hours). */
+  tpd: number;
+};
+
+/** Groq's free-plan limits for openai/gpt-oss-120b (https://console.groq.com/docs/rate-limits). */
+export const GROQ_FREE_LIMITS: RateLimits = { rpm: 10, rpd: 100, tpm: 8000, tpd: 200_000 };
+/** Share of each limit the limiter allows itself, leaving room for other use of the same key. */
+export const HEADROOM = 0.8;
+
+/** The limits to enforce: GROQ_RPM, GROQ_RPD, GROQ_TPM, GROQ_TPD override 80% of the free plan. */
+export function groqLimits(env: NodeJS.ProcessEnv = process.env): RateLimits {
+  const pick = (name: string, base: number) => {
+    const value = Number(env[name]);
+    return Number.isFinite(value) && value > 0 ? value : Math.floor(base * HEADROOM);
+  };
+  return {
+    rpm: pick("GROQ_RPM", GROQ_FREE_LIMITS.rpm),
+    rpd: pick("GROQ_RPD", GROQ_FREE_LIMITS.rpd),
+    tpm: pick("GROQ_TPM", GROQ_FREE_LIMITS.tpm),
+    tpd: pick("GROQ_TPD", GROQ_FREE_LIMITS.tpd),
+  };
+}
+
+/** Thrown instead of a request that would break a daily limit; waiting for it would take hours. */
+export class BudgetExhaustedError extends Error {
+  override name = "BudgetExhaustedError";
+}
+
+export type LimiterStats = {
+  requests: number;
+  tokens: number;
+  /** Times a request waited for the per-minute window to free up. */
+  throttledWaits: number;
+  waitedMs: number;
+  /** 429 responses from Groq that were retried or gave up. */
+  rateLimitErrors: number;
+  /** Requests refused because a daily limit was reached. */
+  refused: number;
+};
+
+type Call = { at: number; tokens: number };
+
+const MINUTE = 60_000;
+const DAY = 24 * 60 * MINUTE;
+
+export type LimiterOptions = {
+  /** Where calls are saved, so a restarted process still counts the last 24 hours. */
+  file?: string;
+  now?: () => number;
+  sleep?: (ms: number) => Promise<void>;
+  log?: (message: string) => void;
+};
+
+/** Keeps model calls inside per-minute and per-day request and token limits. */
+export class RateLimiter {
+  readonly stats: LimiterStats = {
+    requests: 0,
+    tokens: 0,
+    throttledWaits: 0,
+    waitedMs: 0,
+    rateLimitErrors: 0,
+    refused: 0,
+  };
+  private calls: Call[] = [];
+
+  constructor(
+    readonly limits: RateLimits,
+    private readonly options: LimiterOptions = {},
+  ) {
+    if (options.file && existsSync(options.file)) {
+      try {
+        const saved = JSON.parse(readFileSync(options.file, "utf8")) as { calls?: Call[] };
+        this.calls = (saved.calls ?? []).sort((a, b) => a.at - b.at);
+      } catch {
+        this.calls = [];
+      }
+    }
+  }
+
+  private now(): number {
+    return this.options.now?.() ?? Date.now();
+  }
+
+  async sleep(ms: number): Promise<void> {
+    await (this.options.sleep ?? ((wait: number) => delay(wait)))(ms);
+  }
+
+  private window(ms: number) {
+    const since = this.now() - ms;
+    const calls = this.calls.filter((call) => call.at > since);
+    return {
+      count: calls.length,
+      tokens: calls.reduce((sum, call) => sum + call.tokens, 0),
+      oldest: calls[0]?.at,
+    };
+  }
+
+  private save(): void {
+    if (this.options.file) writeJsonAtomic(this.options.file, { calls: this.calls });
+  }
+
+  /** Usage in the last 24 hours, for the report. */
+  dailyUsage(): { requests: number; tokens: number } {
+    const day = this.window(DAY);
+    return { requests: day.count, tokens: day.tokens };
+  }
+
+  /**
+   * Waits until a request of about `estimate` tokens fits the per-minute limits, then reserves it.
+   * Throws BudgetExhaustedError when it would exceed a daily limit.
+   */
+  async acquire(estimate: number): Promise<Call> {
+    for (;;) {
+      this.calls = this.calls.filter((call) => call.at > this.now() - DAY);
+      const day = this.window(DAY);
+      if (day.count + 1 > this.limits.rpd || day.tokens + estimate > this.limits.tpd) {
+        this.stats.refused++;
+        throw new BudgetExhaustedError(
+          `Groq daily budget reached: ${day.count}/${this.limits.rpd} requests and ` +
+            `${day.tokens}/${this.limits.tpd} tokens in the last 24 hours`,
+        );
+      }
+      const minute = this.window(MINUTE);
+      const tokensFit = minute.tokens + estimate <= this.limits.tpm || minute.count === 0;
+      if (minute.count + 1 <= this.limits.rpm && tokensFit) {
+        const call = { at: this.now(), tokens: estimate };
+        this.calls.push(call);
+        this.stats.requests++;
+        this.save();
+        return call;
+      }
+      const waitMs = Math.max(250, (minute.oldest ?? this.now()) + MINUTE - this.now() + 250);
+      this.stats.throttledWaits++;
+      this.stats.waitedMs += waitMs;
+      this.options.log?.(
+        `Groq limiter: ${minute.count} requests / ${minute.tokens} tokens in the last minute; ` +
+          `waiting ${(waitMs / 1000).toFixed(1)}s`,
+      );
+      await this.sleep(waitMs);
+    }
+  }
+
+  /** Replaces a reservation's estimate with the tokens the provider reported. */
+  settle(call: Call, actualTokens?: number): void {
+    if (actualTokens !== undefined && actualTokens >= 0) call.tokens = actualTokens;
+    this.stats.tokens += call.tokens;
+    this.save();
+  }
+}
+
+/** A rough upper estimate: about four characters per token for the request, plus room for the reply. */
+export function estimateTokens(request: { messages?: unknown; tools?: unknown }): number {
+  const chars = JSON.stringify(request.messages ?? []).length + JSON.stringify(request.tools ?? []).length;
+  return Math.ceil(chars / 4) + 1024;
+}
+
+function errorText(error: unknown): string {
+  const parts: string[] = [];
+  let current: unknown = error;
+  for (let depth = 0; current && depth < 4; depth++) {
+    if (current instanceof Error) parts.push(current.message);
+    else parts.push(String(current));
+    current = (current as { cause?: unknown }).cause;
+  }
+  return parts.join(" | ");
+}
+
+function errorStatus(error: unknown): number | undefined {
+  let current: unknown = error;
+  for (let depth = 0; current && typeof current === "object" && depth < 4; depth++) {
+    const status = (current as { status?: unknown; statusCode?: unknown }).status ??
+      (current as { statusCode?: unknown }).statusCode;
+    if (typeof status === "number") return status;
+    current = (current as { cause?: unknown }).cause;
+  }
+  return undefined;
+}
+
+/**
+ * How long to wait before retrying after a rate-limit error, or undefined when the error is not one.
+ * Reads Groq's "Please try again in 1m2.5s" or a retry-after value; otherwise backs off 10s, 20s, 40s.
+ */
+export function rateLimitWait(error: unknown, attempt: number): number | undefined {
+  const text = errorText(error);
+  const status = errorStatus(error);
+  if (status !== 429 && !/\b429\b|rate.?limit/i.test(text)) return undefined;
+  const again = /try again in (?:(\d+)m)?(\d+(?:\.\d+)?)s/i.exec(text);
+  if (again) return Math.ceil((Number(again[1] ?? 0) * 60 + Number(again[2])) * 1000) + 500;
+  const after = /retry[- _]?after\D{0,4}(\d+(?:\.\d+)?)/i.exec(text);
+  if (after) return Math.ceil(Number(after[1]) * 1000) + 500;
+  return Math.min(60_000, 10_000 * 2 ** attempt);
+}
+
+export const MAX_RATE_LIMIT_RETRIES = 3;
+
+/**
+ * Wraps a model provider so every call goes through the limiter and a 429 is retried after the
+ * wait Groq asks for. Streaming is hidden so the runtime uses `generate`, which the limiter meters.
+ */
+export function limitProvider(provider: ModelProvider, limiter: RateLimiter): ModelProvider {
+  const generate = async (...args: Parameters<ModelProvider["generate"]>) => {
+    const estimate = estimateTokens(args[0]);
+    for (let attempt = 0; ; attempt++) {
+      const call = await limiter.acquire(estimate);
+      try {
+        const response = await provider.generate(...args);
+        limiter.settle(call, response.usage?.totalTokens);
+        return response;
+      } catch (error) {
+        limiter.settle(call);
+        const wait = rateLimitWait(error, attempt);
+        if (wait === undefined) throw error;
+        limiter.stats.rateLimitErrors++;
+        if (attempt >= MAX_RATE_LIMIT_RETRIES) throw error;
+        limiter.stats.waitedMs += wait;
+        await limiter.sleep(wait);
+      }
+    }
+  };
+  return new Proxy(provider, {
+    get(target, prop) {
+      if (prop === "generate") return generate;
+      if (prop === "stream") return undefined;
+      const value = Reflect.get(target, prop, target);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+    has(target, prop) {
+      return prop === "stream" ? false : Reflect.has(target, prop);
+    },
+  });
+}

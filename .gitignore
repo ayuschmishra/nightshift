@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.nightshift/
+coverage/
+.scannerwork/
+
+# Secrets and local settings: keys live in user environment variables, never in the repo.
+.env
+.env.*
+*.log
+
+# Agent tool state for this machine
+.tirion/
+.agents/

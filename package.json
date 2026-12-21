@@ -1,0 +1,27 @@
+{
+  "name": "nightshift",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "npm run build && node --test dist/",
+    "agent": "npm run build && node dist/agent/main.js",
+    "repair": "npm run build && node dist/agent/repair-main.js",
+    "nightshift": "npm run build && node dist/nightshift/cli.js",
+    "sonar": "npm run build && node dist/nightshift/cli.js sonar",
+    "session": "npm run build && node dist/nightshift/cli.js session --duration 6h --every 15m"
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "devDependencies": {
+    "@sonar/scan": "^5.1.0",
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2"
+  },
+  "dependencies": {
+    "@future-agi/omega-core": "^1.8.3"
+  }
+}

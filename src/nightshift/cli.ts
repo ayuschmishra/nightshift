@@ -1,0 +1,161 @@
+import { join } from "node:path";
+import { RateLimiter, groqLimits } from "./groq-limiter.js";
+import { keepAwake, parseDuration } from "./keep-awake.js";
+import { createLogger } from "./logger.js";
+import { defaultDeps, runNightshift } from "./pipeline.js";
+import { renderReport } from "./report.js";
+import { runScheduler } from "./scheduler.js";
+import { loadSession, runSession } from "./session.js";
+import { readSonarConfig, runSonarAnalysis } from "./sonar.js";
+import { STEP_NAMES, isProcessAlive, loadState, paths, readLock, runId } from "./state.js";
+
+const USAGE = `Usage: node dist/nightshift/cli.js <command> [options]
+
+Commands:
+  run                  Run tonight's pass now (resumes an interrupted run first)
+  schedule [--at HH:MM] [--once]
+                       Run every day at HH:MM (default NIGHTSHIFT_AT or 02:00)
+  report               Print the morning report for the latest run
+  status               Show the latest run's progress and lock
+  sonar                Run only the SonarQube Cloud analysis and print the quality gate
+  session [--duration 6h] [--every 15m] [--no-keep-awake]
+                       Autonomous session: a check every interval, a final check with
+                       SonarQube at the end, then the morning report. Resumes after a crash.
+
+Options:
+  --model <vendor:model>  Omega model for the diagnosis (default OMEGA_MODEL, else
+                          groq:openai/gpt-oss-120b when GROQ_API_KEY is set; none skips it)
+
+Groq calls are kept within GROQ_RPM/RPD/TPM/TPD (default 80% of the free-plan limits).`;
+
+const [command = "run", ...rest] = process.argv.slice(2);
+const flag = (name: string) => {
+  const index = rest.indexOf(name);
+  return index >= 0 ? rest[index + 1] : undefined;
+};
+const root = process.cwd();
+const model =
+  flag("--model") ??
+  process.env.OMEGA_MODEL ??
+  (process.env.GROQ_API_KEY ? "groq:openai/gpt-oss-120b" : undefined);
+const previousSession = command === "session" ? loadSession(root) : undefined;
+// A resumed session keeps appending to its original log.
+const logFile =
+  previousSession?.status === "running" && previousSession.logFile
+    ? previousSession.logFile
+    : join(paths(root).logs, `${runId(new Date()).replace(/^run-/, `${command}-`)}.log`);
+const log = createLogger(logFile);
+const limiter = model?.startsWith("groq:")
+  ? new RateLimiter(groqLimits(), { file: paths(root).groqUsage, log })
+  : undefined;
+
+switch (command) {
+  case "run": {
+    const result = await runNightshift(root, defaultDeps(model, root, { limiter }), log);
+    if (result.status === "busy") {
+      console.error(`Another run is active (pid ${result.holder.pid}); not starting.`);
+      process.exitCode = 1;
+    } else {
+      console.log(`\n${renderReport(result.state)}`);
+      console.log(`Report saved to ${result.reportPath}`);
+      if (result.state.outcome === "needs_attention") process.exitCode = 1;
+    }
+    break;
+  }
+  case "schedule": {
+    const controller = new AbortController();
+    process.on("SIGINT", () => controller.abort());
+    await runScheduler({
+      root,
+      at: flag("--at") ?? process.env.NIGHTSHIFT_AT ?? "02:00",
+      once: rest.includes("--once"),
+      deps: defaultDeps(model, root, { limiter }),
+      signal: controller.signal,
+      log,
+    });
+    break;
+  }
+  case "report": {
+    const state = loadState(root);
+    if (state) console.log(renderReport(state));
+    else console.log("No runs yet.");
+    break;
+  }
+  case "status": {
+    const state = loadState(root);
+    const lock = readLock(root);
+    if (!state) console.log("No runs yet.");
+    else {
+      console.log(`Run ${state.id}: ${state.status}${state.outcome ? ` (${state.outcome})` : ""}`);
+      for (const name of STEP_NAMES) {
+        const step = state.steps[name];
+        console.log(`  ${name.padEnd(8)} ${step.status.padEnd(8)} attempts=${step.attempts}`);
+      }
+      if (state.recoveries > 0) console.log(`  resumed ${state.recoveries} time(s)`);
+    }
+    if (lock) {
+      const alive = isProcessAlive(lock.pid);
+      console.log(`Lock: pid ${lock.pid} ${alive ? "(running)" : "(stale: that process is gone)"}`);
+    }
+    break;
+  }
+  case "sonar": {
+    const config = readSonarConfig(root);
+    if ("missing" in config) {
+      console.error(`SonarQube not configured: ${config.missing}`);
+      process.exitCode = 1;
+      break;
+    }
+    const result = await runSonarAnalysis(root, config);
+    console.log(`Quality gate: ${result.qualityGate}`);
+    for (const condition of result.conditions) {
+      console.log(`  ${condition.status.padEnd(5)} ${condition.metricKey} = ${condition.actualValue ?? "?"}`);
+    }
+    console.log(`Measures: ${JSON.stringify(result.measures)}`);
+    console.log(`Dashboard: ${result.dashboardUrl}`);
+    if (result.qualityGate === "ERROR") process.exitCode = 1;
+    break;
+  }
+  case "session": {
+    const durationMs = parseDuration(flag("--duration") ?? process.env.NIGHTSHIFT_DURATION ?? "6h");
+    const intervalMs = parseDuration(flag("--every") ?? process.env.NIGHTSHIFT_EVERY ?? "15m");
+    const controller = new AbortController();
+    process.on("SIGINT", () => {
+      log("Stopping after the current step (Ctrl+C).");
+      controller.abort();
+    });
+    if (!rest.includes("--no-keep-awake") && keepAwake()) log("Keeping Windows awake for the session.");
+    log(`Log file: ${logFile}`);
+    log(`Omega model: ${model ?? "none (diagnosis skipped)"}`);
+    if (limiter) {
+      const l = limiter.limits;
+      log(`Groq limits: ${l.rpm} req/min, ${l.rpd} req/day, ${l.tpm} tokens/min, ${l.tpd} tokens/day.`);
+    }
+    const result = await runSession({
+      root,
+      durationMs,
+      intervalMs,
+      // SonarQube runs on the first and the final check, not every 15 minutes.
+      depsFor: ({ index, final }) =>
+        defaultDeps(model, root, {
+          limiter,
+          skipSonar: index === 0 || final ? undefined : "SonarQube runs on the first and final checks",
+        }),
+      signal: controller.signal,
+      log,
+      logFile,
+      model,
+      limiter,
+    });
+    if (result.status === "busy") {
+      console.error(`Another session is active (pid ${result.holder.pid}); not starting.`);
+      process.exitCode = 1;
+    } else if (result.state.cycles.some((cycle) => cycle.outcome === "needs_attention" || cycle.outcome === "error")) {
+      process.exitCode = 1;
+    }
+    break;
+  }
+  default:
+    console.error(USAGE);
+    process.exitCode = 2;
+}
