@@ -8,7 +8,9 @@ import {
   LongRateLimitError,
   RateLimiter,
   limitProvider,
+  nightLimits,
   retryAfterHeaderMs,
+  type NightGuard,
   type RateLimits,
 } from "./groq-limiter.js";
 import { OUTPUT_RESERVE_TOKENS, requestBudget } from "./request-fit.js";
@@ -110,7 +112,7 @@ export class ModelPool {
   readonly limiters: RateLimiter[];
   private readonly providers: ModelProvider[];
   /** Async descendants keep their original guard even after a timed-out job is replaced. */
-  readonly reservations = new AsyncLocalStorage<(index: number, tokens: number) => (actual: number) => void>();
+  readonly reservations = new AsyncLocalStorage<NightGuard>();
   /** Per model: the time before which it is not tried again, and why. */
   private readonly blocked: { until: number; reason: string }[];
   /** The model that answered the latest call. */
@@ -133,10 +135,8 @@ export class ModelPool {
     });
     this.providers = options.models.map((model, index) =>
       limitProvider(options.makeProvider(model), this.limiters[index], {
-        reservation: () => {
-          const reserve = this.reservations.getStore();
-          return reserve && ((tokens) => reserve(index, tokens));
-        },
+        index,
+        reservation: () => this.reservations.getStore(),
       }),
     );
     this.blocked = options.models.map(() => ({ until: 0, reason: "" }));
@@ -155,26 +155,27 @@ export class ModelPool {
     const now = this.now();
     if (error instanceof LongRateLimitError) return now + error.waitMs;
     if (error instanceof BudgetExhaustedError) {
-      return this.limiters[index].dailyFreeAt(requestBudget(this.options.limits) + OUTPUT_RESERVE_TOKENS);
+      return error.freeAt ?? this.limiters[index].dailyFreeAt(requestBudget(this.options.limits) + OUTPUT_RESERVE_TOKENS);
     }
     if (isDailyLimitError(error)) return now + (retryAfterHeaderMs(error) ?? 60 * 60_000);
     return undefined;
   }
 
   /** Per model: last-24-hour use and when it can take a full-size request again. */
-  status(): ModelStatus[] {
+  status(overnight = false): ModelStatus[] {
     const now = this.now();
     const full = requestBudget(this.options.limits) + OUTPUT_RESERVE_TOKENS;
     return this.models.map((model, index) => {
       const limiter = this.limiters[index];
       const blocked = this.blocked[index];
       // dailyFreeAt samples its own clock; compare against a time no earlier than that sample.
-      const freeAt = Math.max(limiter.dailyFreeAt(full), blocked.until);
+      const limits = overnight ? nightLimits(limiter.limits) : limiter.limits;
+      const freeAt = Math.max(limiter.dailyFreeAt(full, limits), blocked.until);
       const availableNow = freeAt <= this.now();
       return {
         model,
         last24h: limiter.dailyUsage(),
-        limits: limiter.limits,
+        limits,
         availableNow,
         freeAt,
         reason: availableNow ? "" : blocked.until > now ? blocked.reason : "daily budget",

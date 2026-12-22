@@ -43,6 +43,7 @@ export function groqLimits(env: NodeJS.ProcessEnv = process.env): RateLimits {
 /** Thrown instead of a request that would break a daily limit; waiting for it would take hours. */
 export class BudgetExhaustedError extends Error {
   override name = "BudgetExhaustedError";
+  freeAt?: number;
 }
 
 export type LimiterStats = {
@@ -140,16 +141,18 @@ export class RateLimiter {
    * Waits until a request of about `estimate` tokens fits the per-minute limits, then reserves it.
    * Throws BudgetExhaustedError when it would exceed a daily limit.
    */
-  async acquire(estimate: number): Promise<Call> {
+  async acquire(estimate: number, limits = this.limits): Promise<Call> {
     for (;;) {
       this.calls = this.calls.filter((call) => call.at > this.now() - DAY);
       const day = this.window(DAY);
-      if (day.count + 1 > this.limits.rpd || day.tokens + estimate > this.limits.tpd) {
+      if (day.count + 1 > limits.rpd || day.tokens + estimate > limits.tpd) {
         this.stats.refused++;
-        throw new BudgetExhaustedError(
-          `Groq daily budget reached: ${day.count}/${this.limits.rpd} requests and ` +
-            `${day.tokens}/${this.limits.tpd} tokens in the last 24 hours`,
+        const error = new BudgetExhaustedError(
+          `Groq daily budget reached: ${day.count}/${limits.rpd} requests and ` +
+            `${day.tokens}/${limits.tpd} tokens in the last 24 hours`,
         );
+        error.freeAt = this.dailyFreeAt(estimate, limits);
+        throw error;
       }
       const minute = this.window(MINUTE);
       const tokensFit = minute.tokens + estimate <= this.limits.tpm || minute.count === 0;
@@ -186,16 +189,16 @@ export class RateLimiter {
    * When a request of `estimate` tokens next fits the daily limits: now when it fits already,
    * else when enough of the last 24 hours' calls age out.
    */
-  dailyFreeAt(estimate: number): number {
+  dailyFreeAt(estimate: number, limits = this.limits): number {
     const now = this.now();
     const calls = this.calls.filter((call) => call.at > now - DAY).sort((a, b) => a.at - b.at);
     let count = calls.length;
     let tokens = calls.reduce((sum, call) => sum + call.tokens, 0);
-    if (count + 1 <= this.limits.rpd && tokens + estimate <= this.limits.tpd) return now;
+    if (count + 1 <= limits.rpd && tokens + estimate <= limits.tpd) return now;
     for (const call of calls) {
       count--;
       tokens -= call.tokens;
-      if (count + 1 <= this.limits.rpd && tokens + estimate <= this.limits.tpd) return call.at + DAY;
+      if (count + 1 <= limits.rpd && tokens + estimate <= limits.tpd) return call.at + DAY;
     }
     return now + DAY;
   }
@@ -295,11 +298,23 @@ export class LongRateLimitError extends Error {
   }
 }
 
+type Request = Parameters<ModelProvider["generate"]>[0];
+export function nightLimits(limits: RateLimits): RateLimits {
+  return { ...limits, tpd: Math.floor(limits.tpd * 0.9), rpd: Math.floor(limits.rpd * 0.9) };
+}
+
+export type NightGuard = {
+  prepare: (request: Request) => Request;
+  reserve: (index: number, tokens: number) => (actual: number) => void;
+  limits: RateLimits;
+};
+
 export type LimitProviderOptions = {
   /** Most input tokens per request; defaults to requestBudget(limiter.limits). */
   maxRequestTokens?: number;
   /** Optional job-scoped ledger; charge every physical attempt before dispatch. */
-  reservation?: () => ((tokens: number) => (actual: number) => void) | undefined;
+  reservation?: () => NightGuard | undefined;
+  index?: number;
 };
 
 /**
@@ -324,18 +339,19 @@ export function limitProvider(
     const reserve = options.reservation?.();
     const fitted = fit.request as unknown as Parameters<ModelProvider["generate"]>[0];
     const cap = fitted.maxOutputTokens;
-    const request = reserve ? {
+    const capped = reserve ? {
       ...fitted,
       maxOutputTokens: cap && cap > 0 ? Math.min(cap, OUTPUT_RESERVE_TOKENS) : OUTPUT_RESERVE_TOKENS,
     } : fitted;
     const rest = args.slice(1) as unknown[];
     // Night jobs count serialized UTF-8 bytes, not the normal four-character heuristic.
-    const estimate = (reserve ? Buffer.byteLength(JSON.stringify(request)) : fit.tokens) + OUTPUT_RESERVE_TOKENS;
     for (let attempt = 0; ; attempt++) {
-      const call = await limiter.acquire(estimate);
+      const request = reserve ? reserve.prepare(capped) : capped;
+      const estimate = (reserve ? Buffer.byteLength(JSON.stringify(request)) : fit.tokens) + OUTPUT_RESERVE_TOKENS;
+      const call = await limiter.acquire(estimate, reserve?.limits);
       let settle;
       try {
-        settle = reserve?.(estimate);
+        settle = reserve?.reserve(options.index ?? 0, estimate);
       } catch (error) {
         limiter.release(call);
         throw error;
@@ -357,11 +373,20 @@ export function limitProvider(
         );
         return response;
       } catch (error) {
-        if (reserve) limiter.settle(call); // A failed dispatch still spent a night reservation.
-        else limiter.release(call);
         const wait = rateLimitWait(error, attempt);
+        if (!reserve) limiter.release(call);
+        else if (wait !== undefined) {
+          // A refused call consumed a dispatch, but no prompt or completion tokens.
+          limiter.settle(call, 0);
+          settle?.(0);
+        } else limiter.settle(call);
         if (wait === undefined) throw error;
         limiter.stats.rateLimitErrors++;
+        if (reserve && (attempt > 0 || /\b(?:TPD|RPD|per day)\b/i.test(errorText(error)))) {
+          throw new LongRateLimitError("Groq throttled this model; try the next", {
+            cause: error, waitMs: Math.max(wait, MINUTE),
+          });
+        }
         if (wait > MAX_RETRY_WAIT_MS) {
           // Groq only asks for waits this long when a long-window (daily) limit is hit: give up now
           // so the caller can switch models instead of sleeping for many minutes.

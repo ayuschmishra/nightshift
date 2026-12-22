@@ -267,7 +267,9 @@ switch (command) {
       console.log("No Groq model configured (set GROQ_API_KEY or --model groq:...).");
       break;
     }
-    for (const s of pool.status()) {
+    const night = rest.includes("--overnight");
+    if (night) console.log("Overnight capacity after the 10% reserve:");
+    for (const s of pool.status(night)) {
       const when = s.availableNow ? "available now" : `free at ${new Date(s.freeAt).toLocaleString()} (${s.reason})`;
       console.log(
         `${s.model.padEnd(22)} last 24h: ${s.last24h.requests}/${s.limits.rpd} requests, ` +

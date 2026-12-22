@@ -112,7 +112,7 @@ set in this shell, run **only the mode you intend**:
 # If the token was saved in Windows User settings after the shell opened:
 if (!$env:SONAR_TOKEN) { $env:SONAR_TOKEN = [Environment]::GetEnvironmentVariable('SONAR_TOKEN', 'User') }
 npm.cmd run build
-node dist/nightshift/cli.js groq-status
+node dist/nightshift/cli.js groq-status --overnight
 # Rehearsal (two bugs, minutes 0 and 20, about 45 minutes):
 node dist/nightshift/cli.js overnight --rehearsal
 ```
@@ -127,12 +127,14 @@ git -C M:/ky branch nightshift-rehearsal HEAD
 if ($LASTEXITCODE) { throw 'Choose an unused backup branch' }
 git -C M:/ky reset --keep 1feef4d
 if ($LASTEXITCODE) { throw 'Could not restore the baseline' }
-node dist/nightshift/cli.js groq-status
+node dist/nightshift/cli.js groq-status --overnight
 node dist/nightshift/cli.js overnight
 ```
 
 Preflight needs 60,000 available tokens for rehearsal or 240,000 for the full run, **after**
-reserves. If rehearsal leaves too little, let the rolling 24-hour window recover before starting.
+reserves, plus 15 requests per scheduled bug (120 for the night). The first message includes
+failing tests, errors and source excerpts selected from test frames and matching terms. Omega
+keeps one dispatch and 12,000 conservative token units for a compact tool-free answer. If rehearsal leaves too little, let the rolling 24-hour window recover before starting.
 The runner uses `C:\Program Files\Git\cmd\git.exe` on Windows and `/usr/bin/git` on Unix.
 
 The real schedule is seven hours: the eighth slot is at minute 385. Slots are fixed on disk;
@@ -143,7 +145,7 @@ errors wait until reset (retry after 15 minutes if unknown) without using a repa
 Capacity, overload and network failures retry after 1, 2, 4, 8 and then 15 minutes, or longer
 when the service requests it. The retry deadline and streak survive restarts. These calls are
 logged but do not consume repair attempts or count as stuck.
-Omega reserves at most 30,000 tokens and six dispatches per bug across models and leaves 10%
+Omega reserves at most 30,000 tokens and 15 dispatches per bug across models and leaves 10%
 of daily budgets unused. Insufficient preflight budget refuses a fresh run; `--model none`
 explicitly disables diagnosis. Keep `.nightshift/overnight.json` and the run directory intact.
 No ky commits are pushed. A person reviews the report and decides what to keep.

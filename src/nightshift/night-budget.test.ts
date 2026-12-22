@@ -54,10 +54,47 @@ test("every 429, parse retry and fallback is charged before dispatch and survive
   assert.deepEqual(calls, ["a", "a", "a", "b"]);
   assert.equal(ledger.a.requests, 3);
   assert.equal(ledger.b.tokens, 1);
-  assert.ok(ledger.a.tokens > 3072);
+  assert.ok(ledger.a.tokens > 2048 && ledger.a.tokens < 3072);
   const resumed = structuredClone(ledger);
+  resumed.a.requests = 12;
   await assert.rejects(budgeted(pool, resumed, () => saves++, () => call()), /per-bug/);
   assert.equal(calls.length, 6);
+});
+
+test("last request or token reserve forces a plain answer retaining evidence and tool observations", async () => {
+  for (const [requests, tokens] of [[14, 100], [2, 17500]]) {
+    const sent: { toolChoice?: string; tools?: unknown[]; messages: unknown[] }[] = [];
+    const pool = new ModelPool({
+      models: ["a"], limits: { rpm: 10, tpm: 6400, rpd: 90, tpd: 180000 },
+      makeProvider: () => ({ id: "a", async generate(request: typeof sent[number]) {
+        sent.push(request);
+        return { content: "cause", usage: { totalTokens: 200 } };
+      } }) as unknown as ModelProvider,
+    });
+    const ledger = { a: { requests, tokens } };
+    const call = () => pool.provider().generate({
+      messages: [{ role: "user", content: "failure evidence" }, { role: "tool", content: "read code" }],
+      tools: [{ name: "read_file" }],
+    } as never);
+    await budgeted(pool, ledger, () => {}, call);
+    assert.equal(sent[0].toolChoice, "none");
+    assert.deepEqual(sent[0].tools, []);
+    assert.match(JSON.stringify(sent[0].messages), /failure evidence.*read code.*plain text/);
+    assert.equal(ledger.a.requests, requests + 1);
+    if (requests === 14) await assert.rejects(budgeted(pool, ledger, () => {}, call), /15 requests/);
+    assert.equal(sent.length, 1);
+  }
+});
+
+test("429s on the final turn consume requests, not the tokens reserved for fallback", async () => {
+  const { pool, call } = fixture(model => {
+    if (model === "a") throw new Error("429");
+  });
+  const usage: Ledger = { a: { requests: 10, tokens: 18000 } };
+  await budgeted(pool, usage, () => {}, () => call("x".repeat(6500)));
+  assert.deepEqual(usage.a, { requests: 12, tokens: 18000 });
+  assert.deepEqual(usage.b, { requests: 1, tokens: 1 });
+  assert.equal(pool.limiters[0].dailyUsage().tokens, 0);
 });
 
 test("UTF-8 byte bound, failed persistence and closed scopes prevent dispatch", async () => {
@@ -73,6 +110,19 @@ test("UTF-8 byte bound, failed persistence and closed scopes prevent dispatch", 
   }), /timeout/);
   release();
   await assert.rejects(late, /closed/);
+});
+
+test("daily reserve blocks a model until the real rolling expiry, not the current time", async () => {
+  const { pool, call } = fixture(() => {});
+  const first = pool.limiters[0];
+  const saved = await first.acquire(92000);
+  first.settle(saved);
+  assert.equal(pool.status(true)[0].availableNow, false);
+  const ledger: Ledger = {};
+  await budgeted(pool, ledger, () => {}, async () => { await call(); await call(); });
+  assert.equal(pool.status()[0].freeAt, saved.at + 86400000);
+  assert.equal(first.stats.refused, 1);
+  assert.equal(ledger.b.requests, 2);
 });
 
 test("a model reaching its 90% ceiling falls back without charging the skipped dispatch", async () => {
