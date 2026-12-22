@@ -1,6 +1,6 @@
 # Plan: a real 6h+ unattended run against ky
 
-Status: plan only, not built. Written 2026-12-22.
+Historical design, written 2026-12-22. See [Overnight run](../README.md#overnight-run) for the implemented schedule (eight slots 55 minutes apart, two reserves), two-bug rehearsal and commands.
 
 ## Goal
 

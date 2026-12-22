@@ -95,6 +95,60 @@ synced folders; `M:\ky` is on a local NTFS disk for this reason.
 
 > In Windows PowerShell, if script execution policy blocks `npm`, use `npm.cmd` in every command below.
 
+## Overnight run
+
+We deliberately seeded these bugs from ky's history. They are not bugs discovered in the wild.
+Each patch undoes a real runtime fix, not a test. The eight scheduled cases and two manual
+reserves live in `runs/overnight-manifest.json`, in that order. Only nightshift reads the
+manifest. Neither upstream diffs nor patches are copied into ky. Tirion gets the failing run,
+source-only rules and Omega's diagnosis, not an answer key. This is prompt isolation, not a
+sandbox against an agent deliberately inspecting the local Git history.
+
+Use the ky clone and edit rules above, on a clean `nightshift-target` at `1feef4d` with its
+dependencies installed. From the nightshift root in PowerShell, with Groq and Sonar credentials
+set in this shell, run **only the mode you intend**:
+
+```powershell
+# If the token was saved in Windows User settings after the shell opened:
+if (!$env:SONAR_TOKEN) { $env:SONAR_TOKEN = [Environment]::GetEnvironmentVariable('SONAR_TOKEN', 'User') }
+npm.cmd run build
+node dist/nightshift/cli.js groq-status
+# Rehearsal (two bugs, minutes 0 and 20, about 45 minutes):
+node dist/nightshift/cli.js overnight --rehearsal
+```
+
+After a kill, repeat the **same** overnight command. Don't reset ky between attempts.
+Review `runs/overnight-*/report.md`, `report.json` and `live.log`. After a **completed**
+rehearsal, preserve its commits before preparing the clean baseline for the real night:
+
+```powershell
+if ((git -C M:/ky branch --show-current) -ne 'nightshift-target' -or (git -C M:/ky status --porcelain)) { throw 'Check ky first' }
+git -C M:/ky branch nightshift-rehearsal HEAD
+if ($LASTEXITCODE) { throw 'Choose an unused backup branch' }
+git -C M:/ky reset --keep 1feef4d
+if ($LASTEXITCODE) { throw 'Could not restore the baseline' }
+node dist/nightshift/cli.js groq-status
+node dist/nightshift/cli.js overnight
+```
+
+Preflight needs 60,000 available tokens for rehearsal or 240,000 for the full run, **after**
+reserves. If rehearsal leaves too little, let the rolling 24-hour window recover before starting.
+The runner uses `C:\Program Files\Git\cmd\git.exe` on Windows and `/usr/bin/git` on Unix.
+
+The real schedule is seven hours: the eighth slot is at minute 385. Slots are fixed on disk;
+overdue bugs run serially and a quota wait can extend the run. Real suite checks continue
+roughly every five minutes while idle. Three unsuccessful attempts roll a bug back in a new
+local commit; three failed bugs in succession stop further landings, not monitoring. Quota
+errors wait until reset (retry after 15 minutes if unknown) without using a repair attempt.
+Omega reserves at most 30,000 tokens and six dispatches per bug across models and leaves 10%
+of daily budgets unused. Insufficient preflight budget refuses a fresh run; `--model none`
+explicitly disables diagnosis. Keep `.nightshift/overnight.json` and the run directory intact.
+No ky commits are pushed. A person reviews the report and decides what to keep.
+
+For daytime revalidation only, `node seeds/validate.mjs` after building applies and reverses
+one patch at a time, runs both full suites, checks distinct named failures and requires all
+1,562 tests green after each reversal. Do not run it alongside an overnight session.
+
 ## Commands
 
 | Command | What it does |
