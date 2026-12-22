@@ -29,6 +29,7 @@ export type Bug = {
   unchanged: number;
   previous?: string;
   retryAt?: number;
+  child?: { pid: number; file: string };
   resets: number[];
   usage: Record<string, { requests: number; tokens: number }>;
 };

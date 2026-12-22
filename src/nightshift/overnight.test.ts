@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { makeFixtureRoot } from "../agent/fixtures.js";
 import { ModelPool } from "./groq-fallback.js";
 import { overnight, quotaReset, type Options } from "./overnight.js";
@@ -22,6 +22,24 @@ test("rollback isolates stuck seeds and stops seeding after three", async () => 
   assert.ok(s.finished! - s.start >= 360 * min);
 });
 
+test("resume after an orphaned Tirion quota response waits without spending another loop", async () => {
+  const { options } = fake(undefined, true);
+  const file = join(options.root, "quota.log");
+  const original = options.deps.runTirion;
+  options.deps.runTirion = () => { throw new Error("watcher killed"); };
+  await assert.rejects(overnight(options), /watcher killed/);
+  const path = join(options.root, ".nightshift/overnight.json");
+  const state = JSON.parse(readFileSync(path, "utf8"));
+  state.bugs[0].child = { pid: -1, file };
+  writeJsonAtomic(path, state);
+  writeJsonAtomic(file, {error:"usage limit, try again in 10m"});
+  options.deps.runTirion = original;
+  const resumed = await overnight(options);
+  assert.equal(resumed.bugs[0].loops, 0);
+  assert.equal(resumed.bugs[0].verified, resumed.start + 11 * min);
+  assert.ok(resumed.checks.some(c => c.result.startsWith("quota wait")));
+});
+
 test("quota handles reset epochs, timestamps and ordinary errors", () => {
   const reset = (stderr: string) => quotaReset({ ...success, stderr }, 0);
   assert.equal(reset("usage limit resets_at: 1800000000"), 1800000000000);
@@ -36,7 +54,8 @@ test("kill a separate process after editing, verify on restart without a second 
   git("init", "-q", "-b", "nightshift-target");
   git("add", ".");
   git("commit", "-qm", "base");
-  const seeds = Array.from({length:10}, (_, i) => ({sha:String(i), patch:"bug.patch", path:"source/a.ts", failing:["sample"], pass:1}));
+  const patchHash = createHash("sha256").update(readFileSync(join(root,"bug.patch"))).digest("hex");
+  const seeds = Array.from({length:10}, (_, i) => ({sha:String(i), patchHash, patch:"bug.patch", path:"source/a.ts", failing:["sample"], pass:1}));
   writeJsonAtomic(join(root,"runs/overnight-manifest.json"), {base:git("rev-parse", "HEAD"), seeds});
   const entry = new URL("./overnight.js", import.meta.url).href;
   const input = `

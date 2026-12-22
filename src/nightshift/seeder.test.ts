@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { makeFixtureRoot } from "../agent/fixtures.js";
 import { Seeder, type Seed } from "./seeder.js";
@@ -15,7 +16,8 @@ test("seed and rollback transactions recover on either side of the ref update", 
   repo.git("commit", "-qm", "base");
   const base = repo.head();
   const index = join(home, "index");
-  const seed = { path: "source/a.ts", patch: "a.patch" } as Seed;
+  const patchHash = createHash("sha256").update(readFileSync(join(home, "a.patch"))).digest("hex");
+  const seed = { path: "source/a.ts", patch: "a.patch", patchHash } as Seed;
   const land = () => repo.prepare(base, index, "Update sources", seed);
   const tx = land();
   repo.git("restore", `--source=${tx.tree}`, "--worktree", "--", seed.path);

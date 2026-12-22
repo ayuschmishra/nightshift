@@ -1,4 +1,6 @@
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { assertTargetBranch, type Target } from "./target.js";
 
@@ -7,6 +9,7 @@ export type Seed = {
   message: string;
   path: string;
   patch: string;
+  patchHash: string;
   failing: string[];
   fixedHash: string;
   originalDiff: string;
@@ -65,6 +68,9 @@ export class Seeder {
     } else {
       this.clean(parent);
       const patch = resolve(this.home, change.patch);
+      if (createHash("sha256").update(readFileSync(patch)).digest("hex") !== change.patchHash) {
+        throw new Error("Seed changed since validation");
+      }
       this.git("apply", "--check", patch);
       stage("apply", "--cached", patch);
       if (!/^source\/[\w/.-]+\.ts$/.test(change.path) || stage("diff", "--cached", "--name-only", "--no-renames", parent) !== change.path) {

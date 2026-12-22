@@ -1,7 +1,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { buildRepairPrompt, type TirionRun } from "../agent/repair-agent.js";
+import { buildRepairPrompt, runTirionHeadless, trackedTirion, type TirionRun } from "../agent/repair-agent.js";
 import type { SonarSnapshot } from "./cycle-report.js";
 import type { ModelPool } from "./groq-fallback.js";
 import { budgeted, preflight } from "./night-budget.js";
@@ -9,7 +9,7 @@ import { writeNightReport, type Bug, type Night } from "./night-report.js";
 import { withTimeout, type NightshiftDeps } from "./pipeline.js";
 import { summarizeTests } from "./report.js";
 import { Seeder, type Seed } from "./seeder.js";
-import { acquireLock, paths, releaseLock, runId, writeJsonAtomic } from "./state.js";
+import { acquireLock, isProcessAlive, paths, releaseLock, runId, writeJsonAtomic } from "./state.js";
 import { sonarBranchNote, type Target } from "./target.js";
 
 const minute = 60_000;
@@ -123,7 +123,16 @@ class Runner {
     this.save();
     const prompt = buildRepairPrompt(b.failure!, b.diagnosis?.analysis, this.o.deps.repairRules)
       + "\nStay in this working directory. Do not consult git history, diffs, other repositories or external sources.";
-    const result = this.o.deps.runTirion({ root: this.s.target, prompt });
+    const file = join(this.dir, `repair-${this.s.bugs.indexOf(b) + 1}-${b.calls}.log`);
+    const run = this.o.deps.runTirion;
+    const result = run === runTirionHeadless
+      ? await trackedTirion(this.s.target, prompt, file, pid => { b.child = { pid, file }; this.save(); })
+      : run({ root: this.s.target, prompt });
+    this.recordRepair(b, result);
+  }
+
+  recordRepair(b: Bug, result: TirionRun) {
+    delete b.child;
     const reset = quotaReset(result, this.now());
     if (reset) {
       b.retryAt = reset;
@@ -140,7 +149,13 @@ class Runner {
     this.prepare(b, "rollback");
   }
 
-  verify(b: Bug) {
+  async verify(b: Bug) {
+    if (b.child) {
+      this.log(`Recovering Tirion process ${b.child.pid}`);
+      while (isProcessAlive(b.child.pid)) await sleep(1000);
+      this.recordRepair(b, { exitCode: 1, answer: readFileSync(b.child.file, "utf8"), stderr: "" });
+      this.save();
+    }
     b.diff = this.repo.diff(this.s.head);
     const result = this.check("verify");
     if (this.repo.diff(this.s.head) !== b.diff) throw new Error("Source changed during verification");
@@ -180,7 +195,7 @@ class Runner {
       case "detect": this.detect(b); break;
       case "diagnose": await this.diagnose(b); break;
       case "repair": await this.repair(b); break;
-      case "verify": this.verify(b); break;
+      case "verify": await this.verify(b); break;
     }
     this.save();
     this.log(`Bug ${this.s.bugs.indexOf(b) + 1}: ${b.stage} at ${this.s.head}`);

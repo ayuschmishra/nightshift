@@ -1,6 +1,6 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { closeSync, existsSync, openSync, readdirSync, readFileSync } from "node:fs";
 import { join, sep } from "node:path";
 import { runProjectTests, type TestRunResult } from "./suite-runner.js";
 
@@ -65,24 +65,35 @@ export function buildAndRunTests(root: string): TestRunResult {
   return runProjectTests(root);
 }
 
+function tirionArgs(root: string, prompt: string) {
+  return ["-C", root, "--mode", "build", "--prompt-permission-mode", "allow-and-record",
+    "--timeout", String(TIRION_TIMEOUT_SECONDS), "--quiet", "--prompt", prompt];
+}
+
+/** Direct output to a durable log so an orphaned repair can finish after the watcher dies. */
+export async function trackedTirion(root: string, prompt: string, file: string, started: (pid: number) => void): Promise<TirionRun> {
+  const out = openSync(file, "w");
+  try {
+    const child = spawn(process.env.TIRION_BIN ?? "tirion", tirionArgs(root, prompt), {
+      cwd: root, env: childEnv(), stdio: ["ignore", out, out], timeout: (TIRION_TIMEOUT_SECONDS + 30) * 1000,
+    });
+    const result = new Promise<number>((resolve, reject) => {
+      child.once("error", reject);
+      child.once("close", code => resolve(code ?? 1));
+    });
+    if (child.pid) started(child.pid);
+    return { exitCode: await result, answer: readFileSync(file, "utf8"), stderr: "" };
+  } finally {
+    closeSync(out);
+  }
+}
+
 /** Runs Tirion headlessly in build mode so it can edit and test the project. */
 export const runTirionHeadless: TirionRunner = ({ root, prompt }) => {
   const bin = process.env.TIRION_BIN ?? "tirion";
   const child = spawnSync(
     bin,
-    [
-      "-C",
-      root,
-      "--mode",
-      "build",
-      "--prompt-permission-mode",
-      "allow-and-record",
-      "--timeout",
-      String(TIRION_TIMEOUT_SECONDS),
-      "--quiet",
-      "--prompt",
-      prompt,
-    ],
+    tirionArgs(root, prompt),
     {
       cwd: root,
       encoding: "utf8",
