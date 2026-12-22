@@ -71,6 +71,33 @@ test("agent runs the tests, reads the sources and explains the cart bug", async 
   assert.match(answerText(result.content), /src\/cart\.ts line 9 .*i < items\.length\./);
 });
 
+test("target evidence remains in the user message through oversized tool history and turn limit", async () => {
+  const failureEvidence = "methods › mixed-case standard method is uppercased\nHTTPError: 400 Bad Request: Patch";
+  const check = (request: ModelRequest) => {
+    const user = request.messages.find((message) => message.role === "user");
+    assert.ok(answerText(user?.content).includes(failureEvidence));
+  };
+  const model = scriptedModel({
+    turns: [
+      ...[1, 2, 3].map((id) => (request: ModelRequest) => {
+        check(request);
+        return { toolCalls: [{ id: `read-${id}`, name: "read_file", arguments: { path: "src/cart.ts" } }] };
+      }),
+      (request) => {
+        check(request);
+        assert.equal(request.toolChoice, "none");
+        return "Patch was not uppercased.";
+      },
+    ],
+  });
+  const result = await explainTestFailures({
+    model: model.id, providers: [model], failureEvidence,
+    root: makeFixtureRoot({ "src/cart.ts": "x".repeat(60_000) }),
+  });
+  assert.equal(model.calls, 4);
+  assert.ok(result.toolResults.every((tool) => tool.ok));
+});
+
 test("agent reports success when every test passes", async () => {
   const model = scriptedModel({
     turns: [

@@ -17,8 +17,14 @@ export type TestSummary = { tests?: number; pass?: number; fail?: number; failin
 const AVA_FAILURE_SUFFIX =
   / (?:Rejected promise returned by test|Test timeout exceeded|Promise returned by test never resolved|Error thrown in test)$/;
 
+/** Recover AVA markers in Windows transcripts saved after UTF-8 was read as CP1252. */
+export function normalizeTestOutput(output: string): string {
+  return output.replaceAll("âœ˜", "✘").replaceAll("â€º", "›").replaceAll("â”€", "─");
+}
+
 /** Reads the counts and failing test names from node --test or ava output. */
 export function summarizeTests(output: string): TestSummary {
+  output = normalizeTestOutput(output);
   const count = (label: string) => {
     const match = new RegExp(`ℹ ${label} (\\d+)`).exec(output);
     return match ? Number(match[1]) : undefined;

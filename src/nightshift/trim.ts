@@ -1,4 +1,4 @@
-import { summarizeTests } from "./report.js";
+import { normalizeTestOutput, summarizeTests } from "./report.js";
 
 /** Hard cap on the test output sent to Omega. */
 export const MAX_FAILURE_TOKENS = 2000;
@@ -20,9 +20,11 @@ export type FailureDetail = { name: string; message: string[]; stack: string[] }
 
 /** The details printed under each failing test: its name, its message lines and its stack. */
 export function extractFailures(output: string): FailureDetail[] {
+  output = normalizeTestOutput(output);
   const lines = output.split(/\r?\n/);
   const failures: FailureDetail[] = [];
-  for (const name of summarizeTests(output).failing) {
+  const names = new Set(summarizeTests(output).failing);
+  for (const name of names) {
     // The details follow the last line that names the test (the first is the one-line summary).
     let start = -1;
     for (let i = lines.length - 1; i >= 0; i--) {
@@ -38,20 +40,44 @@ export function extractFailures(output: string): FailureDetail[] {
       }
     }
     const message: string[] = [];
+    const important: string[] = [];
     const stack: string[] = [];
     for (let i = start + 1; start >= 0 && i < lines.length; i++) {
       const line = lines[i];
-      if (BLOCK_END.test(line)) break;
+      if (BLOCK_END.test(line) || names.has(line.trim())) break;
       if (!line.trim()) continue;
       if (STACK_LINE.test(line)) {
         if (stack.length < MAX_STACK_LINES) stack.push(line.trim());
+      } else if (IMPORTANT.test(line) && important.length < MAX_MESSAGE_LINES) {
+        important.push(line.trimEnd());
       } else if (message.length < MAX_MESSAGE_LINES) {
         message.push(line.trimEnd());
       }
     }
-    failures.push({ name, message, stack });
+    failures.push({ name, message: [...important, ...message].slice(0, MAX_MESSAGE_LINES), stack });
   }
   return failures;
+}
+
+const IMPORTANT = /^\s*(?:[-+] |Difference |(?:actual|expected|message|method|code|error):)|\b\w*Error\b|!==|Request failed with status/i;
+
+/** Keep all names ahead of detail so a large dump cannot crowd out a second failure. */
+export function pinnedEvidence(output: string): string {
+  output = normalizeTestOutput(output);
+  const failures = extractFailures(output);
+  const cap = 4000;
+  if (!failures.length) return trimFailureOutput(output, cap / 4);
+  const names = failures.map(({ name }) => `- ${name}`).join("\n");
+  // A saved, condensed run can have an orphaned error in its raw tail after [truncated].
+  const tail = output.split("...[truncated]").slice(1).join("\n");
+  const errors = tail.split(/\r?\n/).filter((line) => /message:|Request failed with status|\b\w*Error:/i.test(line));
+  const header = [names, ...new Set(errors.map((line) => line.trim()))].join("\n");
+  const room = Math.max(0, Math.floor((cap - header.length) / failures.length) - 1);
+  const details = failures.map(({ name, message, stack }) => {
+    const frame = stack.find((line) => /[\\/]test[\\/]/.test(line));
+    return [`## ${name}`, frame, ...message].filter(Boolean).join("\n").slice(0, room);
+  });
+  return [header, ...details].join("\n").slice(0, cap);
 }
 
 function lastLines(text: string, maxChars: number): string {

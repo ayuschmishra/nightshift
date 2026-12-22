@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { RECORDED_FAILURE } from "../agent/fixtures.js";
@@ -8,6 +9,7 @@ import {
   MAX_STACK_LINES,
   estimateTextTokens,
   extractFailures,
+  pinnedEvidence,
   trimFailureOutput,
 } from "./trim.js";
 
@@ -92,6 +94,18 @@ test("condensed target output still carries the details Omega needs", () => {
   const trimmed = trimmedFailure({ exitCode: 1, passed: false, files: [], output: condensed }).output;
   assert.match(trimmed, /## retry › keeps the other options\n {2}Difference/);
   assert.doesNotMatch(trimmed, /noise/);
+});
+
+test("saved Windows proof pins all seven names and the methods error from the truncated tail", () => {
+  const proof = readFileSync("runs/proof/2026-12-22T04-25-01/failing-tests.txt", "utf8");
+  const evidence = pinnedEvidence(condenseOutput(proof));
+  assert.equal(evidence.match(/^- (?:methods|retry) › /gm)?.length, 7);
+  assert.match(evidence, /methods › mixed-case standard method is uppercased/);
+  assert.match(evidence, /method: 'Patch'/);
+  assert.match(evidence, /HTTPError: Request failed with status code 400 Bad Request: Patch/);
+  assert.match(evidence, /methods.ts:105/);
+  assert.match(evidence, /keeps `shouldRetry`/);
+  assert.ok(evidence.length <= 4000);
 });
 
 test("a passing run is passed through untouched", () => {

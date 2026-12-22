@@ -17,7 +17,7 @@ import {
   type Target,
 } from "./target.js";
 import { runProjectTests, type TestRunResult } from "../agent/suite-runner.js";
-import { MAX_FAILURE_TOKENS, estimateTextTokens, trimFailureOutput } from "./trim.js";
+import { MAX_FAILURE_TOKENS, estimateTextTokens, pinnedEvidence, trimFailureOutput } from "./trim.js";
 import {
   decideOutcome,
   isProtectedPath,
@@ -158,6 +158,7 @@ export function defaultDeps(
               root: dir,
               providers: providersFor(),
               readableDirs: [...target.sourceDirs, ...target.protectedPaths.filter((p) => p.endsWith("/")).map((p) => p.slice(0, -1))],
+              failureEvidence: pinnedEvidence(failure.output) || `Tests failed (exit ${failure.exitCode}); no output.`,
               runTests: () => trimmedFailure(failure, meter),
             });
             return diagnosis(result.content);

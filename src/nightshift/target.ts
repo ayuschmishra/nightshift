@@ -4,6 +4,7 @@ import { isAbsolute, resolve } from "node:path";
 import type { RepairRules } from "../agent/repair-agent.js";
 import type { TargetSonarSettings } from "./sonar.js";
 import type { TestRunResult } from "../agent/suite-runner.js";
+import { normalizeTestOutput } from "./report.js";
 import { extractFailures, trimFailureOutput } from "./trim.js";
 
 export const CONFIG_FILE = "nightshift.config.json";
@@ -130,6 +131,7 @@ export const TEST_TIMEOUT_MS = 5 * 60 * 1000;
  * then the end of the output, within about MAX_OUTPUT_CHARS.
  */
 export function condenseOutput(output: string): string {
+  output = normalizeTestOutput(output);
   if (output.length <= MAX_OUTPUT_CHARS) return output;
   const failing = output
     .split(/\r?\n/)
