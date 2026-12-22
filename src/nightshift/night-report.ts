@@ -29,6 +29,9 @@ export type Bug = {
   unchanged: number;
   previous?: string;
   retryAt?: number;
+  transientStreak?: number;
+  backoffMs?: number;
+  retries?: number[];
   child?: { pid: number; file: string };
   resets: number[];
   usage: Record<string, { requests: number; tokens: number }>;
@@ -64,6 +67,7 @@ function section(b: Bug) {
     `- Landed ${stamp(b.landed)} ${b.landing ?? ""}; detected ${stamp(b.detected)}`,
     `- Repaired ${stamp(b.repaired)}; verified ${stamp(b.verified)} ${b.fix ?? ""}`,
     `- Tirion: ${b.calls} calls, ${b.loops} loops; quota waits until: ${b.resets.map(stamp).join(", ") || "none"}`,
+    `- Temporary service failures, retry deadlines: ${b.retries?.map(stamp).join(", ") || "none"}`,
     `- Groq: ${usage(b)}`, "",
     `Omega (${b.diagnosis?.model ?? "none"}):`, "", b.diagnosis?.analysis ?? b.note ?? "Not run", "",
     "Tirion's diff:", "```diff", b.diff || "(none)", "```", "",

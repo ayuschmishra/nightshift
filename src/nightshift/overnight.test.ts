@@ -164,6 +164,34 @@ test("eight isolated landings, checks through hour seven, diagnosis and diff in 
   for (const text of ["Omega (fake)", "inspect casing", "+fix", "secret diff", "1.00 min"]) assert.equal(report.split(text).length, 9);
 });
 
+test("capacity, overload and network failures back off across a restart without spending attempts", async () => {
+  const { options } = fake(undefined, true);
+  const repair = options.deps.runTirion;
+  const times: number[] = [];
+  options.deps.runTirion = input => {
+    times.push(options.deps.now().getTime());
+    switch (times.length) {
+      case 1: return { ...success, exitCode: 1, answer: "ChatGPT is at capacity" };
+      case 2: return { ...success, exitCode: 1, stderr: "server_is_overloaded; retry after 330000ms" };
+      case 3: throw new Error("network error: ECONNRESET");
+      case 4: return { ...success, exitCode: 1, stderr: "503 Service Unavailable" };
+      default: return repair(input);
+    }
+  };
+  options.checkpoint = s => {
+    if (s.bugs[0].transientStreak === 2) throw new Error("interrupted");
+  };
+  await assert.rejects(overnight(options), /interrupted/);
+  delete options.checkpoint;
+  const s = await overnight(options);
+  assert.deepEqual(times.slice(0, 5).map(t => (t - s.start) / min), [0, 1, 6.5, 17.5, 32.5]);
+  assert.equal(s.bugs[0].stage, "fixed");
+  assert.equal(s.bugs[0].loops, 0);
+  assert.equal(s.bugs[0].unchanged, 0);
+  assert.equal(s.bugs[0].retries?.length, 4);
+  assert.equal(s.bugs[0].transientStreak, 0);
+});
+
 test("resume every phase including quota wait and verified commit without duplicating a seed", async () => {
   const { options, commits } = fake(undefined, true);
   const repair = options.deps.runTirion;

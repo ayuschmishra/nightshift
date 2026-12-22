@@ -28,6 +28,14 @@ export type Options = {
   checkpoint?: (s: Night) => void;
 };
 
+const temporary = /at capacity|overload|network (?:error|failure|unreachable|request failed)|networkerror|fetch failed|socket hang up|connection (?:reset|refused|lost|closed|timed out|error)|stream (?:disconnected|interrupted)|error sending request|\b(?:ECONNRESET|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ENETUNREACH|ETIMEDOUT|502|503|504)\b/i;
+
+function transientDelay(text: string, previous = 0) {
+  const hint = /retry[- ]after:?\s*(\d{1,9})\s*(ms|milliseconds?)?/i.exec(text);
+  const requested = Number(hint?.[1] ?? 0) * (hint?.[2] ? 1 : 1000);
+  return Math.max(requested, minute, Math.min(15 * minute, previous * 2));
+}
+
 export function quotaReset(run: TirionRun, now: number) {
   const text = `${run.stderr}\n${run.answer}`;
   if (!/quota (?:exceeded|exhausted)|insufficient_quota|usage.limit|rate.limit|\b429\b|out of credits|hit your .*limit/i.test(text)) return;
@@ -79,13 +87,13 @@ class Runner {
     if (result.passed && pass !== this.s.bugs[0].seed.pass) throw new Error("Incomplete test run");
     return result;
   }
-  async wait(until: number, quota = false) {
+  async wait(until: number, label = "idle") {
     while (this.now() < until) {
       await (this.o.sleep ?? sleep)(Math.min(5 * minute, until - this.now()));
       if (this.now() >= until) break;
-      const result = this.check(quota ? "quota wait" : "idle");
+      const result = this.check(label);
       this.save();
-      if (!quota && !result.passed) throw new Error("Unexpected idle failure; refusing to stack a seed");
+      if (label === "idle" && !result.passed) throw new Error("Unexpected idle failure; refusing to stack a seed");
     }
   }
   prepare(b: Bug, stage: "landing" | "commit" | "rollback") {
@@ -113,7 +121,7 @@ class Runner {
 
   async repair(b: Bug) {
     if (b.retryAt) {
-      await this.wait(b.retryAt, true);
+      await this.wait(b.retryAt, b.retries?.at(-1) === b.retryAt ? "service wait" : "quota wait");
       delete b.retryAt;
     }
     b.previous = this.repo.diff(this.s.head);
@@ -125,20 +133,36 @@ class Runner {
       + "\nStay in this working directory. Do not consult git history, diffs, other repositories or external sources.";
     const file = join(this.dir, `repair-${this.s.bugs.indexOf(b) + 1}-${b.calls}.log`);
     const run = this.o.deps.runTirion;
-    const result = run === runTirionHeadless
-      ? await trackedTirion(this.s.target, prompt, file, pid => { b.child = { pid, file }; this.save(); })
-      : run({ root: this.s.target, prompt });
+    let result: TirionRun;
+    try {
+      result = run === runTirionHeadless
+        ? await trackedTirion(this.s.target, prompt, file, pid => { b.child = { pid, file }; this.save(); })
+        : run({ root: this.s.target, prompt });
+    } catch (error) {
+      if (b.child || !temporary.test(String(error))) throw error;
+      result = { exitCode: 1, stderr: String(error), answer: "" };
+    }
     this.recordRepair(b, result);
   }
 
   recordRepair(b: Bug, result: TirionRun) {
     delete b.child;
+    const text = `${result.stderr}\n${result.answer}`;
     const reset = quotaReset(result, this.now());
     if (reset) {
       b.retryAt = reset;
       b.resets.push(reset);
       this.log(`Tirion quota wait until ${new Date(reset).toISOString()}`);
+    } else if (result.exitCode !== 0 && temporary.test(text)) {
+      const streak = b.transientStreak ?? 0;
+      b.backoffMs = transientDelay(text, b.backoffMs);
+      b.retryAt = this.now() + b.backoffMs;
+      b.transientStreak = streak + 1;
+      (b.retries ??= []).push(b.retryAt);
+      this.log(`Temporary Tirion failure; retry ${b.transientStreak} at ${new Date(b.retryAt).toISOString()}`);
     } else {
+      b.transientStreak = 0;
+      delete b.backoffMs;
       b.repaired = this.now();
       this.log(`Tirion exit ${result.exitCode}`);
     }

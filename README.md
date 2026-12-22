@@ -140,6 +140,9 @@ overdue bugs run serially and a quota wait can extend the run. Real suite checks
 roughly every five minutes while idle. Three unsuccessful attempts roll a bug back in a new
 local commit; three failed bugs in succession stop further landings, not monitoring. Quota
 errors wait until reset (retry after 15 minutes if unknown) without using a repair attempt.
+Capacity, overload and network failures retry after 1, 2, 4, 8 and then 15 minutes, or longer
+when the service requests it. The retry deadline and streak survive restarts. These calls are
+logged but do not consume repair attempts or count as stuck.
 Omega reserves at most 30,000 tokens and six dispatches per bug across models and leaves 10%
 of daily budgets unused. Insufficient preflight budget refuses a fresh run; `--model none`
 explicitly disables diagnosis. Keep `.nightshift/overnight.json` and the run directory intact.
