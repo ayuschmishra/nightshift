@@ -1,0 +1,31 @@
+diff --git a/source/utils/timeout.ts b/source/utils/timeout.ts
+index d74886b..371359a 100644
+--- a/source/utils/timeout.ts
++++ b/source/utils/timeout.ts
+@@ -28,9 +28,9 @@ export default async function timeout(
+ 			}, options.timeout);
+ 
+ 			// Called unbound so a native `window.fetch` is not invoked with `options` as `this`, which throws "Illegal invocation" in browsers.
+-			// A synchronous throw rejects the promise, and `finally` still clears the timer so it cannot abort a later retry attempt.
+ 			const {fetch} = options;
+ 			fetch(request, init).then(response => {
++				clearTimeout(timeoutId);
+ 				// A response arriving after the timeout already won is discarded, so its unused body is cancelled. Fire-and-forget: cancellation failures are ignored and never delay the rejection.
+ 				if (timedOut) {
+ 					cancelBody(response);
+@@ -38,9 +38,12 @@ export default async function timeout(
+ 				}
+ 
+ 				resolve(response);
+-			}).catch(reject);
++			}).catch(error => {
++				clearTimeout(timeoutId);
++				reject(error);
++			});
+ 		});
+-	} finally {
+-		clearTimeout(timeoutId);
++	} catch (error) {
++		throw error;
+ 	}
+ }

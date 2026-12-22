@@ -1,0 +1,13 @@
+diff --git a/source/core/Ky.ts b/source/core/Ky.ts
+index b3cd23c..afa1e45 100644
+--- a/source/core/Ky.ts
++++ b/source/core/Ky.ts
+@@ -605,7 +605,7 @@ export class Ky {
+ 					redirect,
+ 					referrer,
+ 					referrerPolicy,
+-					body: this.#options.body ?? (canUseInheritedBody ? inheritedBody : undefined),
++					body: this.#options.body,
+ 				} as RequestInit);
+ 			}
+ 		}

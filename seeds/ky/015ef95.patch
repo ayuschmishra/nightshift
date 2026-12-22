@@ -1,0 +1,13 @@
+diff --git a/source/core/Ky.ts b/source/core/Ky.ts
+index b3cd23c..4e4907f 100644
+--- a/source/core/Ky.ts
++++ b/source/core/Ky.ts
+@@ -679,7 +679,7 @@ export class Ky {
+ 
+ 			const progressResponse = streamResponse(response, this.#options.onDownloadProgress);
+ 			this.#setResponseRequest(progressResponse, this.#getResponseRequest(response));
+-			return this.#decorateResponse(progressResponse);
++			return progressResponse;
+ 		}
+ 
+ 		return response;

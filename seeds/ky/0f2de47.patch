@@ -1,0 +1,15 @@
+diff --git a/source/core/Ky.ts b/source/core/Ky.ts
+index b3cd23c..94eaa02 100644
+--- a/source/core/Ky.ts
++++ b/source/core/Ky.ts
+@@ -554,9 +554,7 @@ export class Ky {
+ 
+ 		if (this.#options.json !== undefined) {
+ 			this.#options.body = this.#options.stringifyJson?.(this.#options.json) ?? JSON.stringify(this.#options.json);
+-			if (!userProvidedContentType) {
+-				this.#options.headers.set('content-type', 'application/json');
+-			}
++			this.#options.headers.set('content-type', this.#options.headers.get('content-type') ?? 'application/json');
+ 		}
+ 
+ 		// To provide correct form boundary, Content-Type header should be deleted when creating Request from another Request with FormData/URLSearchParams body

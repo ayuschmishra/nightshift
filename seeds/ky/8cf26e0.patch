@@ -1,0 +1,13 @@
+diff --git a/source/utils/merge.ts b/source/utils/merge.ts
+index 4ab3162..342e82b 100644
+--- a/source/utils/merge.ts
++++ b/source/utils/merge.ts
+@@ -458,7 +458,7 @@ const deepMergeInternal = <T>(isRoot: boolean, ...sources: Array<Partial<T> | un
+ 				if (isRoot && key === 'retry' && isPlainObject(value) && (isReplace || !isMergeable(returnValue[key]))) {
+ 					// Resolve nested replacement markers even when there is no parent retry configuration to merge.
+ 					value = deepMergeInternal<unknown>(false, {}, value);
+-				} else if (!isReplace && isMergeable(returnValue[key]) && isMergeable(value) && Array.isArray(returnValue[key]) === Array.isArray(value)) {
++				} else if (!isReplace && isMergeable(returnValue[key]) && isMergeable(value)) {
+ 					value = deepMergeInternal<unknown>(false, returnValue[key], value);
+ 				}
+ 

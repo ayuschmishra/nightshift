@@ -1,0 +1,13 @@
+diff --git a/source/core/Ky.ts b/source/core/Ky.ts
+--- a/source/core/Ky.ts
++++ b/source/core/Ky.ts
+@@ -340,8 +340,7 @@ const applySearchParameters = (url: URL, searchParameters: SearchParamsOption):
+ function cloneInitHookOptions(options: Options): InitOptions {
+ 	const clonedOptions: Options = {
+ 		...options,
+-		// `headers` starts as a plain object with lowercase names in `init` hooks, so hooks can add headers in place even when none were provided.
+-		headers: mergeHeaderContainers({}, options.headers ?? {}),
++		headers: options.headers === undefined ? undefined : mergeHeaderContainers({}, options.headers),
+ 		// `context` starts as an object in `init` hooks, the same as in every other hook. The copy is shallow like the per-request copy, so nested values stay shared, for example a cache kept in `context`.
+ 		context: {...options.context},
+ 		// Deep-clone so init-hook mutations to nested values do not leak across requests, matching the nested `retry` cloning below.

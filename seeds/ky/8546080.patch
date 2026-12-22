@@ -1,0 +1,14 @@
+diff --git a/source/core/Ky.ts b/source/core/Ky.ts
+index b3cd23c..182cf93 100644
+--- a/source/core/Ky.ts
++++ b/source/core/Ky.ts
+@@ -181,8 +181,7 @@ const readResponseText = async (response: Response, milliseconds: number, signal
+ 	}
+ 
+ 	const contentType = response.headers.get('content-type') ?? '';
+-	// JSON uses UTF-8 regardless of the charset parameter (RFC 8259).
+-	const decoder = isJsonContentType(contentType) ? new TextDecoder() : createTextDecoder(contentType);
++	const decoder = createTextDecoder(contentType);
+ 	const chunks: string[] = [];
+ 	let totalBytes = 0;
+ 

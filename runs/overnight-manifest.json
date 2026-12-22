@@ -1,0 +1,156 @@
+{
+  "base": "1feef4d0774c3704a5bf1e36f3c9f4e10367b72a",
+  "seeds": [
+    {
+      "sha": "854608078545442344a29a0714a50b978e6d77e9",
+      "message": "Fix UTF-8 decoding of JSON error responses",
+      "patch": "seeds/ky/8546080.patch",
+      "path": "source/core/Ky.ts",
+      "failing": [
+        "http-error › HTTPError#data decodes application/json as UTF-8 regardless of charset",
+        "http-error › HTTPError#data decodes application/problem+json as UTF-8 regardless of charset"
+      ],
+      "pass": 1562,
+      "fixedHash": "55b543457694aa0e72344cb3e8f06b3543c7610a4bc61f45f3530b997cf72f03",
+      "originalDiff": "diff --git a/source/core/Ky.ts b/source/core/Ky.ts\nindex 3389ef8..e7396ed 100644\n--- a/source/core/Ky.ts\n+++ b/source/core/Ky.ts\n@@ -875,7 +875,9 @@ export class Ky {\n \t\t\treturn undefined;\n \t\t}\n \n-\t\tconst decoder = createTextDecoder(response.headers.get('content-type') ?? '');\n+\t\tconst contentType = response.headers.get('content-type') ?? '';\n+\t\t// JSON uses UTF-8 regardless of the charset parameter (RFC 8259).\n+\t\tconst decoder = this.#isJsonContentType(contentType) ? new TextDecoder() : createTextDecoder(contentType);\n \t\tconst chunks: string[] = [];\n \t\tlet totalBytes = 0;",
+      "patchHash": "665a187f0641a422740198c9efa00d989a866a72c297fef26d54b71dac47a75e"
+    },
+    {
+      "sha": "99644d0169138eb0c42718f06862061288f05a96",
+      "message": "Fix progress callbacks for empty request and response bodies (#881)",
+      "patch": "seeds/ky/99644d0.patch",
+      "path": "source/utils/body.ts",
+      "failing": [
+        "stream › empty response body completes download progress",
+        "stream › empty request body completes upload progress"
+      ],
+      "pass": 1562,
+      "fixedHash": "f8352d2623a334f6d53a7c5df5bc105ce936b394e78e0102f1f7d3ddd7a770e8",
+      "originalDiff": "diff --git a/source/utils/body.ts b/source/utils/body.ts\nindex c3ba19c..b83d9a7 100644\n--- a/source/utils/body.ts\n+++ b/source/utils/body.ts\n@@ -68,10 +68,9 @@ const withProgress = (stream: ReadableStream<Uint8Array>, totalBytes: number, on\n \t\t\tpreviousChunk = currentChunk;\n \t\t},\n \t\tflush() {\n-\t\t\tif (previousChunk) {\n-\t\t\t\ttransferredBytes += previousChunk.byteLength;\n-\t\t\t\tonProgress?.({percent: 1, totalBytes: Math.max(totalBytes, transferredBytes), transferredBytes}, previousChunk);\n-\t\t\t}\n+\t\t\tconst finalChunk = previousChunk ?? new Uint8Array();\n+\t\t\ttransferredBytes += finalChunk.byteLength;\n+\t\t\tonProgress?.({percent: 1, totalBytes: Math.max(totalBytes, transferredBytes), transferredBytes}, finalChunk);\n \t\t},\n \t}));\n };",
+      "patchHash": "0087c7c787c0384f96f91ee0ac8156d8ac697681a87be43b5426826170603eb5"
+    },
+    {
+      "sha": "8cf26e0e78d7a734f5e2846bdd65b66a936c13b3",
+      "message": "Fix stale array entries when merging JSON objects",
+      "patch": "seeds/ky/8cf26e0.patch",
+      "path": "source/utils/merge.ts",
+      "failing": [
+        "main › json merging replaces arrays with objects",
+        "main › json merging replaces arrays with objects in nested properties"
+      ],
+      "pass": 1562,
+      "fixedHash": "69fe0ab320bd9713793e016179ec5efee2de7a32f29a5f783bcf096c1e0670eb",
+      "originalDiff": "diff --git a/source/utils/merge.ts b/source/utils/merge.ts\nindex 291bbbc..87af0bc 100644\n--- a/source/utils/merge.ts\n+++ b/source/utils/merge.ts\n@@ -347,7 +347,7 @@ const deepMergeInternal = <T>(isRoot: boolean, ...sources: Array<Partial<T> | un\n \t\t\t\t\t}\n \t\t\t\t}\n \n-\t\t\t\tif (!isReplace && isMergeable(returnValue[key]) && isMergeable(value)) {\n+\t\t\t\tif (!isReplace && isMergeable(returnValue[key]) && isMergeable(value) && Array.isArray(returnValue[key]) === Array.isArray(value)) {\n \t\t\t\t\tvalue = deepMergeInternal<unknown>(false, returnValue[key], value);\n \t\t\t\t}",
+      "patchHash": "45496804dd515c270d156e6c460852c428ef08cfc36a9be21649126f8e439ae6"
+    },
+    {
+      "sha": "015ef95890e26ad9f49d5be9485a0c75b2581222",
+      "message": "Fix `parseJson` being ignored by `response.json()` when using `onDownloadProgress`",
+      "patch": "seeds/ky/015ef95.patch",
+      "path": "source/core/Ky.ts",
+      "failing": [
+        "main › parseJson option with response.json() and onDownloadProgress",
+        "main › parseJson receives the request and the streamed response with onDownloadProgress",
+        "main › parseJson option is kept by response.clone()",
+        "response-consumption › redirected progress clones retain metadata and use their own parser response context"
+      ],
+      "pass": 1562,
+      "fixedHash": "55b543457694aa0e72344cb3e8f06b3543c7610a4bc61f45f3530b997cf72f03",
+      "originalDiff": "diff --git a/source/core/Ky.ts b/source/core/Ky.ts\nindex 0e7f4bd..ee764f1 100644\n--- a/source/core/Ky.ts\n+++ b/source/core/Ky.ts\n@@ -277,9 +277,10 @@ export class Ky {\n \t\t\t\t\tthrow new Error('Streams are not supported in your environment. `ReadableStream` is missing.');\n \t\t\t\t}\n \n-\t\t\t\tconst progressResponse = response.clone();\n+\t\t\t\tconst progressResponse = streamResponse(response.clone(), ky.#options.onDownloadProgress);\n+\t\t\t\tky.#setResponseRequest(progressResponse, ky.#getResponseRequest(response));\n \t\t\t\tky.#cancelResponseBody(response);\n-\t\t\t\treturn streamResponse(progressResponse, ky.#options.onDownloadProgress);\n+\t\t\t\treturn ky.#decorateResponse(progressResponse);\n \t\t\t}\n \n \t\t\treturn response;",
+      "patchHash": "4398ff23e69f0c35d5196a28bf8a7ca0843d5f3a4f679b975650009cbdcbb2c6"
+    },
+    {
+      "sha": "0f2e28172c3f29c5cc97caed7e160efb23ca4b20",
+      "message": "Fix a stale timeout timer aborting the retried attempt when a custom `fetch` throws synchronously",
+      "patch": "seeds/ky/0f2e281.patch",
+      "path": "source/utils/timeout.ts",
+      "failing": [
+        "fetch › the timeout of a synchronously throwing attempt does not abort a retried attempt that reads its body late",
+        "fetch › the timeout of a synchronously throwing attempt does not abort the retried attempt"
+      ],
+      "pass": 1562,
+      "fixedHash": "06d8df0754e87bc4aabfb4a0030d964ff54b5990ccc076d81c5846cdbed847d2",
+      "originalDiff": "diff --git a/source/utils/timeout.ts b/source/utils/timeout.ts\nindex 7b8cd13..b64a10a 100644\n--- a/source/utils/timeout.ts\n+++ b/source/utils/timeout.ts\n@@ -12,21 +12,22 @@ export default async function timeout(\n \tabortController: AbortController | undefined,\n \toptions: TimeoutOptions,\n ): Promise<Response> {\n-\treturn new Promise((resolve, reject) => {\n-\t\tconst timeoutId = setTimeout(() => {\n-\t\t\tif (abortController) {\n-\t\t\t\tabortController.abort();\n-\t\t\t}\n+\tlet timeoutId: ReturnType<typeof setTimeout> | undefined;\n \n-\t\t\treject(new TimeoutError(request));\n-\t\t}, options.timeout);\n+\ttry {\n+\t\treturn await new Promise((resolve, reject) => {\n+\t\t\ttimeoutId = setTimeout(() => {\n+\t\t\t\tif (abortController) {\n+\t\t\t\t\tabortController.abort();\n+\t\t\t\t}\n \n-\t\tvoid options\n-\t\t\t.fetch(request, init)\n-\t\t\t.then(resolve)\n-\t\t\t.catch(reject)\n-\t\t\t.then(() => {\n-\t\t\t\tclearTimeout(timeoutId);\n-\t\t\t});\n-\t});\n+\t\t\t\treject(new TimeoutError(request));\n+\t\t\t}, options.timeout);\n+\n+\t\t\t// A synchronous throw rejects the promise, and `finally` still clears the timer so it cannot abort a later retry attempt.\n+\t\t\toptions.fetch(request, init).then(resolve).catch(reject);\n+\t\t});\n+\t} finally {\n+\t\tclearTimeout(timeoutId);\n+\t}\n }",
+      "patchHash": "543552cec400a6ef07e76e9cfb33122b127ec9186ffb215546147694754989fb"
+    },
+    {
+      "sha": "0f2de4755c2c688dff05bf595a549e1385f33c75",
+      "message": "Fix `json` option keeping the content-type inherited from a `Request` input body",
+      "patch": "seeds/ky/0f2de47.patch",
+      "path": "source/core/Ky.ts",
+      "failing": [
+        "headers › json option overrides `content-type` inherited from a Request input body"
+      ],
+      "pass": 1562,
+      "fixedHash": "55b543457694aa0e72344cb3e8f06b3543c7610a4bc61f45f3530b997cf72f03",
+      "originalDiff": "diff --git a/source/core/Ky.ts b/source/core/Ky.ts\nindex 7c32fd2..7c118a0 100644\n--- a/source/core/Ky.ts\n+++ b/source/core/Ky.ts\n@@ -427,14 +427,18 @@ export class Ky {\n \t\t\tthis.#options.duplex = 'half';\n \t\t}\n \n+\t\t// A `Request` input's headers are already merged in, so only a content-type from `options.headers` counts as user-provided.\n+\t\tconst userProvidedContentType = options.headers && new globalThis.Headers(options.headers as HeadersInit).has('content-type');\n+\n \t\tif (this.#options.json !== undefined) {\n \t\t\tthis.#options.body = this.#options.stringifyJson?.(this.#options.json) ?? JSON.stringify(this.#options.json);\n-\t\t\tthis.#options.headers.set('content-type', this.#options.headers.get('content-type') ?? 'application/json');\n+\t\t\tif (!userProvidedContentType) {\n+\t\t\t\tthis.#options.headers.set('content-type', 'application/json');\n+\t\t\t}\n \t\t}\n \n \t\t// To provide correct form boundary, Content-Type header should be deleted when creating Request from another Request with FormData/URLSearchParams body\n \t\t// Only delete if user didn't explicitly provide a custom content-type\n-\t\tconst userProvidedContentType = options.headers && new globalThis.Headers(options.headers as HeadersInit).has('content-type');\n \t\tif (\n \t\t\tthis.#input instanceof globalThis.Request\n \t\t\t&& ((supportsFormData && this.#options.body instanceof globalThis.FormData) || this.#options.body instanceof URLSearchParams)",
+      "patchHash": "f900d9ff3b2aedbf4b39d97e5b591c5f66f07a145f2076e74fd3bd10cbe13b20"
+    },
+    {
+      "sha": "91ea8a947747b406273df45777a62f2d91fef5c3",
+      "message": "Fix a search parameter removed with `undefined` staying in the input URL when a later layer re-adds it",
+      "patch": "seeds/ky/91ea8a9.patch",
+      "path": "source/utils/merge.ts",
+      "failing": [
+        "main › re-adding a key after an earlier deletion still removes it from the input URL",
+        "main › re-adding a key after an earlier deletion through .extend() still removes it from the input URL",
+        "main › merging a URLSearchParams layer that deleted and re-added a key keeps the re-added value"
+      ],
+      "pass": 1562,
+      "fixedHash": "69fe0ab320bd9713793e016179ec5efee2de7a32f29a5f783bcf096c1e0670eb",
+      "originalDiff": "diff --git a/source/utils/merge.ts b/source/utils/merge.ts\nindex 401cba8..8aa234f 100644\n--- a/source/utils/merge.ts\n+++ b/source/utils/merge.ts\n@@ -182,6 +182,7 @@ export const deletedParametersSymbol = Symbol('deletedParameters');\n \n const appendSearchParameters = (target: any, source: any): URLSearchParams => {\n \tconst result = new URLSearchParams() as URLSearchParams & {[deletedParametersSymbol]?: Set<string>};\n+\t// Deleted keys stay marked even when a later layer re-adds the key, so the key is still removed from the input URL before the re-added value is appended.\n \tconst deleted = new Set<string>();\n \n \tfor (const input of [target, source]) {\n@@ -190,11 +191,7 @@ const appendSearchParameters = (target: any, source: any): URLSearchParams => {\n \t\t}\n \n \t\tif (input instanceof URLSearchParams) {\n-\t\t\tfor (const [key, value] of input.entries()) {\n-\t\t\t\tresult.append(key, value);\n-\t\t\t\tdeleted.delete(key);\n-\t\t\t}\n-\n+\t\t\t// A merged `URLSearchParams` already applied its own deletions before any re-added entries, so its deletions only apply to what was merged before it.\n \t\t\tconst inputDeleted = (input as any)[deletedParametersSymbol] as Set<string> | undefined;\n \t\t\tif (inputDeleted) {\n \t\t\t\tfor (const key of inputDeleted) {\n@@ -202,6 +199,10 @@ const appendSearchParameters = (target: any, source: any): URLSearchParams => {\n \t\t\t\t\tdeleted.add(key);\n \t\t\t\t}\n \t\t\t}\n+\n+\t\t\tfor (const [key, value] of input.entries()) {\n+\t\t\t\tresult.append(key, value);\n+\t\t\t}\n \t\t} else if (Array.isArray(input)) {\n \t\t\tfor (const pair of input) {\n \t\t\t\tif (!Array.isArray(pair) || pair.length !== 2) {\n@@ -209,7 +210,6 @@ const appendSearchParameters = (target: any, source: any): URLSearchParams => {\n \t\t\t\t}\n \n \t\t\t\tresult.append(String(pair[0]), String(pair[1]));\n-\t\t\t\tdeleted.delete(String(pair[0]));\n \t\t\t}\n \t\t} else if (isObject(input)) {\n \t\t\tfor (const [key, value] of Object.entries(input)) {\n@@ -218,7 +218,6 @@ const appendSearchParameters = (target: any, source: any): URLSearchParams => {\n \t\t\t\t\tdeleted.add(key);\n \t\t\t\t} else {\n \t\t\t\t\tresult.append(key, String(value));\n-\t\t\t\t\tdeleted.delete(key);\n \t\t\t\t}\n \t\t\t}\n \t\t} else {\n@@ -226,7 +225,6 @@ const appendSearchParameters = (target: any, source: any): URLSearchParams => {\n \t\t\tconst parameters = new URLSearchParams(input);\n \t\t\tfor (const [key, value] of parameters.entries()) {\n \t\t\t\tresult.append(key, value);\n-\t\t\t\tdeleted.delete(key);\n \t\t\t}\n \t\t}\n \t}",
+      "patchHash": "b0a21bae21f79d9a380eeb0d69888b0ccc4eafd145454410edbd39c33a2eeb2d"
+    },
+    {
+      "sha": "fa9f6a7389369935557fd908f0998a24621adc73",
+      "message": "Fix `context` being `undefined` in `init` hooks",
+      "patch": "seeds/ky/fa9f6a7.patch",
+      "path": "source/core/Ky.ts",
+      "failing": [
+        "context › context defaults to empty object in init hooks"
+      ],
+      "pass": 1562,
+      "fixedHash": "55b543457694aa0e72344cb3e8f06b3543c7610a4bc61f45f3530b997cf72f03",
+      "originalDiff": "diff --git a/source/core/Ky.ts b/source/core/Ky.ts\nindex a918625..d44a146 100644\n--- a/source/core/Ky.ts\n+++ b/source/core/Ky.ts\n@@ -126,7 +126,8 @@ function cloneInitHookOptions(options: Options): Options {\n \tconst clonedOptions: Options = {\n \t\t...options,\n \t\tjson: cloneShallow(options.json),\n-\t\tcontext: cloneShallow(options.context)!,\n+\t\t// `context` is documented to always be an object in every hook, including `init`.\n+\t\tcontext: cloneShallow(options.context) ?? {},\n \t\theaders: cloneShallow(options.headers)!,\n \t\tsearchParams: cloneSearchParametersForInitHook(options.searchParams),\n \t};",
+      "patchHash": "7418da6682d0d87e40663d87bfff0fb321adcdb58fc85b0eaaa36a0c12cabfee"
+    },
+    {
+      "patchHash": "441b140094a1e4999814e3367bd2e6151bcca59bd2bd4db3a0c8856a0cc5b016",
+      "sha": "b4bdeccfc3fd349d7055c646913078e6bded1a2e",
+      "message": "Fix `Request` input body being dropped when using `searchParams`",
+      "patch": "seeds/ky/b4bdecc.patch",
+      "path": "source/core/Ky.ts",
+      "failing": [
+        "main › searchParams preserves the body of a Request input",
+        "main › searchParams preserves the JSON body and headers of a Request input",
+        "main › searchParams preserves a Request input body across retries",
+        "request-stream-support-runtimes › request streams are used in runtimes that do not read the duplex option"
+      ],
+      "pass": 1562,
+      "fixedHash": "55b543457694aa0e72344cb3e8f06b3543c7610a4bc61f45f3530b997cf72f03",
+      "originalDiff": "diff --git a/source/core/Ky.ts b/source/core/Ky.ts\nindex e48c1a2..0e7f4bd 100644\n--- a/source/core/Ky.ts\n+++ b/source/core/Ky.ts\n@@ -482,7 +482,15 @@ export class Ky {\n \t\t\t}\n \n \t\t\t// Recreate request with the updated URL. We already have all options in this.#options, including duplex.\n-\t\t\tthis.request = new globalThis.Request(url, this.#options as RequestInit);\n+\t\t\t// A `Request` input's body is only available as a stream, so keeping it requires request stream support.\n+\t\t\tconst {body: inheritedBody, keepalive, mode} = this.request;\n+\t\t\tconst canUseInheritedBody = supportsRequestStreams && !keepalive && mode !== 'no-cors';\n+\t\t\tthis.request = new globalThis.Request(url, {\n+\t\t\t\t...this.#options,\n+\t\t\t\tkeepalive,\n+\t\t\t\tmode,\n+\t\t\t\tbody: this.#options.body ?? (canUseInheritedBody ? inheritedBody : undefined),\n+\t\t\t} as RequestInit);\n \t\t}\n \n \t\tif (this.#options.onUploadProgress && typeof this.#options.onUploadProgress !== 'function') {"
+    },
+    {
+      "patchHash": "99821a64c841f0640cf6d3b61409a38ffb30156d80699bbc558d16214aae9cc7",
+      "sha": "0e2501bc9dbb7da2ed46d51504873a5a7fda1c40",
+      "message": "Fix `init` hooks receiving `undefined` for `headers` when no headers were provided",
+      "patch": "seeds/ky/0e2501b.patch",
+      "path": "source/core/Ky.ts",
+      "failing": [
+        "hooks › init hook can add a header in place when only a Request input carries headers",
+        "hooks › init hook header added in place is visible to beforeRequest hooks",
+        "hooks › init hook receives an empty headers object when no headers were provided",
+        "hooks › init hook header added in place overrides the same header from a Request input",
+        "hooks › init hook headers object added in place does not leak across requests",
+        "hooks › init hook content-type added in place takes precedence over the json content-type",
+        "hooks › later init hooks see headers added in place by earlier init hooks",
+        "hooks › init hook receives an empty headers object with ky.create() and no headers",
+        "hooks › init hook receives an empty headers object when headers is explicitly undefined",
+        "hooks › init hook header added in place with a mixed-case name is sent"
+      ],
+      "pass": 1562,
+      "fixedHash": "55b543457694aa0e72344cb3e8f06b3543c7610a4bc61f45f3530b997cf72f03",
+      "originalDiff": "diff --git a/source/core/Ky.ts b/source/core/Ky.ts\nindex a2119fd..6f3c000 100644\n--- a/source/core/Ky.ts\n+++ b/source/core/Ky.ts\n@@ -128,7 +128,8 @@ function cloneInitHookOptions(options: Options): Options {\n \t\tjson: cloneShallow(options.json),\n \t\t// `context` is documented to always be an object in every hook, including `init`.\n \t\tcontext: cloneShallow(options.context) ?? {},\n-\t\theaders: cloneShallow(options.headers)!,\n+\t\t// `headers` is documented to always be a plain object in `init` hooks, so hooks can add headers in place even when none were provided.\n+\t\theaders: cloneShallow(options.headers) ?? {},\n \t\tsearchParams: cloneSearchParametersForInitHook(options.searchParams),\n \t};"
+    }
+  ]
+}
