@@ -1,0 +1,178 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { execFileSync } from "node:child_process";
+import { makeFixtureRoot } from "../agent/fixtures.js";
+import { ModelPool } from "./groq-fallback.js";
+import { overnight, quotaReset, type Options } from "./overnight.js";
+import { writeJsonAtomic } from "./state.js";
+
+const min = 60_000;
+
+test("rollback isolates stuck seeds and stops seeding after three", async () => {
+  const { options, commits } = fake();
+  options.deps.runTirion = () => success;
+  const s = await overnight(options);
+  assert.equal(commits.length, 6);
+  assert.equal(s.bugs[2].unchanged, 3);
+  assert.equal(s.bugs[3].stage, "pending");
+  assert.ok(s.needsHuman.some(reason => reason.includes("stuck")));
+  assert.ok(s.finished! - s.start >= 360 * min);
+});
+
+test("quota handles reset epochs, timestamps and ordinary errors", () => {
+  const reset = (stderr: string) => quotaReset({ ...success, stderr }, 0);
+  assert.equal(reset("usage limit resets_at: 1800000000"), 1800000000000);
+  assert.equal(reset("quota exceeded 2027-01-01T00:00:00Z"), Date.UTC(2027, 0));
+  assert.equal(reset("failed"), undefined);
+});
+
+test("kill a separate process after editing, verify on restart without a second call", async () => {
+  const root = makeFixtureRoot({ "bug.patch": "--- a/source/a.ts\n+++ b/source/a.ts\n@@ -1 +1 @@\n-good\n+bad\n" });
+  const target = makeFixtureRoot({ "source/a.ts": "good\n" });
+  const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=test", "-c", "user.email=test@localhost", ...args], {cwd:target, encoding:"utf8"}).trim();
+  git("init", "-q", "-b", "nightshift-target");
+  git("add", ".");
+  git("commit", "-qm", "base");
+  const seeds = Array.from({length:10}, (_, i) => ({sha:String(i), patch:"bug.patch", path:"source/a.ts", failing:["sample"], pass:1}));
+  writeJsonAtomic(join(root,"runs/overnight-manifest.json"), {base:git("rev-parse", "HEAD"), seeds});
+  const entry = new URL("./overnight.js", import.meta.url).href;
+  const input = `
+    import { overnight } from ${JSON.stringify(entry)};
+    import { readFileSync, writeFileSync } from 'node:fs';
+    const root = ${JSON.stringify(root)};
+    const dir = ${JSON.stringify(target)};
+    const path = dir + '/source/a.ts';
+    let now = Date.UTC(2026,0);
+    await overnight({root, target:{root:dir,branch:'nightshift-target'}, model:'none', rehearsal:true,
+      sleep:async ms=>{ now+=ms; }, scan:async()=>({status:'ok',qualityGate:'OK'}), deps:{
+        now:()=>new Date(now), runTests:()=>{
+          const passed = readFileSync(path,'utf8').trim()==='good';
+          return {passed,exitCode:Number(!passed),files:[],output:passed?'1 test passed':'✘ [fail]: sample'};
+        },
+        runTirion:()=>{
+          writeFileSync(path,'good\\n');
+          if (process.env.KILL_REPAIR) process.kill(process.pid,'SIGKILL');
+          return {exitCode:0,answer:'',stderr:''};
+        }
+      }});
+  `;
+  const child = (kill: string) => spawnSync(process.execPath, ["--input-type=module", "-"], {input, encoding:"utf8", env:{...process.env,KILL_REPAIR:kill}});
+  assert.notEqual(child("1").status, 0);
+  assert.equal(git("rev-list", "--count", "HEAD"), "2");
+  const resumed = child("");
+  assert.equal(resumed.status, 0, resumed.stderr);
+  const state = JSON.parse(readFileSync(join(root,".nightshift/overnight.json"),"utf8"));
+  assert.equal(state.restarts, 1);
+  assert.equal(state.bugs[0].calls, 1);
+  assert.equal(state.bugs[0].stage, "fixed");
+  assert.equal(git("rev-list", "--count", "HEAD"), "5");
+});
+const fail = "✘ [fail]: methods › mixed-case\n1 test failed";
+const success = { exitCode: 0, answer: "done", stderr: "" };
+function fake(root = makeFixtureRoot({}), rehearsal = false) {
+  let now = Date.UTC(2026, 11, 22);
+  let head = "base";
+  let broken = false;
+  let diff = "";
+  const seeds = Array.from({ length: 10 }, (_, i) => ({
+    sha: `secret-${i}`, message: "secret", originalDiff: "secret diff", failing: ["methods › mixed-case"], pass: 1562,
+  }));
+  writeJsonAtomic(join(root, "runs/overnight-manifest.json"), { base: head, seeds });
+  const commits: string[] = [];
+  const pool = new ModelPool({ models: ["fake"], limits: { rpm: 100, rpd: 200, tpm: 6400, tpd: 500000 },
+    now: () => now, makeProvider: () => ({ id: "fake", async generate() { return { content: "hint", usage: { totalTokens: 1200 } }; } }) as never });
+  const options: Options = {
+    root, rehearsal, model: "fake", pool,
+    target: { root, branch: "nightshift-target", sourceDirs: ["source"], protectedPaths: [], sample: false },
+    sleep: async ms => { now += ms; },
+    scan: async () => ({ status: "ok", qualityGate: "OK" }),
+    repository: {
+      git: () => "tree", head: () => head,
+      clean: parent => { assert.equal(parent, head); assert.equal(diff, ""); },
+      diff: () => diff,
+      prepare(parent, _index, message) {
+        assert.equal(parent, head);
+        assert.doesNotMatch(message, /secret/);
+        if (message.startsWith("Update")) assert.equal(broken, false);
+        return { parent, tree: "tree", commit: message, files: [], before: parent };
+      },
+      publish(tx) {
+        if (head === tx.commit) return;
+        head = tx.commit;
+        commits.push(head);
+        broken = head.startsWith("Update");
+        diff = "";
+      },
+    },
+    deps: {
+      now: () => new Date(now),
+      runTests: () => ({ exitCode: Number(broken), passed: !broken, files: [], output: broken ? fail : "1562 tests passed" }),
+      analyze: async (_, failure) => {
+        assert.equal(failure.output, fail);
+        await pool.provider().generate({ messages: [] } as never);
+        return { analysis: "inspect casing", model: pool.lastModel };
+      },
+      runTirion: ({ prompt }) => {
+        assert.match(prompt, /inspect casing/);
+        assert.doesNotMatch(prompt, /secret|manifest/);
+        now += min;
+        broken = false;
+        diff = "+fix";
+        return success;
+      },
+    },
+  };
+  return { options, commits };
+}
+
+test("eight isolated landings, checks through hour seven, diagnosis and diff in report", async () => {
+  const { options, commits } = fake();
+  const s = await overnight(options);
+  assert.equal(s.bugs.length, 8);
+  assert.equal(commits.length, 16);
+  for (const [i, b] of s.bugs.entries()) {
+    assert.equal(b.landed, s.start + 55 * i * min);
+    assert.equal(b.verified, b.landed! + min);
+    assert.equal(b.verdict, "match");
+    assert.equal(b.usage.fake.tokens, 1200);
+  }
+  assert.ok(s.finished! >= s.start + 420 * min);
+  assert.ok(s.checks.filter(c => c.result === "idle: 1562 passed").length > 60);
+  const report = readFileSync(join(options.root, "runs", s.id, "report.md"), "utf8");
+  for (const text of ["Omega (fake)", "inspect casing", "+fix", "secret diff", "1.00 min"]) assert.equal(report.split(text).length, 9);
+});
+
+test("resume every phase including quota wait and verified commit without duplicating a seed", async () => {
+  const { options, commits } = fake(undefined, true);
+  const repair = options.deps.runTirion;
+  let quota = 3;
+  options.deps.runTirion = input => quota-- > 0 ? { ...success, exitCode: 1, stderr: "429 try again in 2m" } : repair(input);
+  const interrupted = new Set<string>();
+  options.checkpoint = state => {
+    const b = state.bugs[0];
+    const stage = b.retryAt ? "quota" : b.stage;
+    if (!interrupted.has(stage) && stage !== "verify") {
+      interrupted.add(stage);
+      throw new Error("kill");
+    }
+  };
+  for (;;) {
+    try {
+      const s = await overnight(options);
+      assert.equal(s.bugs.length, 2);
+      assert.equal(s.bugs[0].resets.length, 3);
+      assert.equal(s.bugs[0].loops, 0);
+      assert.equal(s.bugs[0].verified, s.start + 7 * min);
+      assert.equal(s.bugs[1].landed, s.start + 20 * min);
+      assert.equal(s.finished, s.start + 45 * min);
+      assert.equal(commits.length, 4);
+      assert.ok(interrupted.has("commit"));
+      break;
+    } catch (error) {
+      assert.match(String(error), /Error: kill$/);
+    }
+  }
+});

@@ -7,6 +7,7 @@ import { keepAwake, parseDuration } from "./keep-awake.js";
 import { createLogger } from "./logger.js";
 import { loadManifest, runCycle } from "./cycle.js";
 import { defaultDeps, runNightshift } from "./pipeline.js";
+import { overnight } from "./overnight.js";
 import { renderReport } from "./report.js";
 import { runScheduler } from "./scheduler.js";
 import { loadSession, runSession } from "./session.js";
@@ -19,6 +20,7 @@ import { targetSonarConfig } from "./sonar.js";
 const USAGE = `Usage: node dist/nightshift/cli.js <command> [options]
 
 Commands:
+  overnight [--rehearsal] [--model none]  Start or resume the local seeded run
   run                  Run tonight's pass now (resumes an interrupted run first)
   schedule [--at HH:MM] [--once]
                        Run every day at HH:MM (default NIGHTSHIFT_AT or 02:00)
@@ -187,6 +189,19 @@ switch (command) {
     } else if (result.state.stuck || result.state.cycles.some((cycle) => cycle.outcome === "needs_attention" || cycle.outcome === "error")) {
       process.exitCode = 1;
     }
+    break;
+  }
+  case "overnight": {
+    if (model !== "none" && (!pool || !process.env.GROQ_API_KEY)) throw new Error("Set GROQ_API_KEY or explicitly use --model none");
+    if (keepAwake()) log("Keeping Windows awake");
+    const config = targetSonar();
+    const state = await overnight({
+      root, target, rehearsal: rest.includes("--rehearsal"), model: model!, pool, log,
+      deps: defaultDeps(pool ? model : undefined, root, { limiter, pool, target, skipSonar: "Final scan only" }),
+      scan: async () => "missing" in config ? { status: "skipped", reason: config.missing }
+        : toSonarSnapshot(await runSonarAnalysis(target.root, config)),
+    });
+    if (state.needsHuman.length) process.exitCode = 1;
     break;
   }
   case "cycle": {
