@@ -23,6 +23,15 @@ function fixture(dispatch: (model: string, cap: number) => void, rpd = 100, tpd 
   return { pool, call };
 }
 
+test("preflight sees free capacity when the clock ticks during status collection", () => {
+  let now = 100;
+  const pool = new ModelPool({
+    models: ["a"], limits: { rpm: 10, tpm: 6400, rpd: 90, tpd: 180000 },
+    now: () => now++, makeProvider: () => ({ id: "a" }) as ModelProvider,
+  });
+  preflight(pool, 1);
+});
+
 test("preflight aggregates models after daily headroom and checks both dimensions", () => {
   const { pool } = fixture(assert.fail);
   preflight(pool, 6);

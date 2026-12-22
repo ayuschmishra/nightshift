@@ -168,14 +168,16 @@ export class ModelPool {
     return this.models.map((model, index) => {
       const limiter = this.limiters[index];
       const blocked = this.blocked[index];
-      const freeAt = Math.max(limiter.dailyFreeAt(full), blocked.until > now ? blocked.until : now);
+      // dailyFreeAt samples its own clock; compare against a time no earlier than that sample.
+      const freeAt = Math.max(limiter.dailyFreeAt(full), blocked.until);
+      const availableNow = freeAt <= this.now();
       return {
         model,
         last24h: limiter.dailyUsage(),
         limits: limiter.limits,
-        availableNow: freeAt <= now,
+        availableNow,
         freeAt,
-        reason: blocked.until > now ? blocked.reason : freeAt > now ? "daily budget" : "",
+        reason: availableNow ? "" : blocked.until > now ? blocked.reason : "daily budget",
       };
     });
   }
