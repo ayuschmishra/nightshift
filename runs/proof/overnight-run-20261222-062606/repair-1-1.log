@@ -1,0 +1,20 @@
+tirion: session sess_7b7f41fc93f44535
+I fixed the bug in `source/core/Ky.ts`, but I couldn't confirm it. The test command (`npx ava --concurrency=2 "test/**" "!test/browser.ts"`) was blocked because shell access needs someone to approve it, and no one was there to do that. Please run it to check the fix.
+
+**Change:** `source/core/Ky.ts`, line 184 (now lines 184–185), in `readResponseText`.
+
+Old:
+```ts
+const decoder = createTextDecoder(contentType);
+```
+New:
+```ts
+// JSON is always UTF-8 (RFC 8259), so any `charset` parameter is ignored for it.
+const decoder = isJsonContentType(contentType) ? new TextDecoder() : createTextDecoder(contentType);
+```
+
+**Why it was wrong:** `readResponseText` reads the body of an error response to fill in `HTTPError#data`. It always took the decoder from the `charset` in `Content-Type`. The tests send UTF-8 JSON labelled `application/json; charset=iso-8859-1` (and the `problem+json` version). So the UTF-8 bytes were decoded as Latin-1, which turned `café 日本語 🌍` into `cafÃ© æ—¥æœ¬èªž ðŸŒ`. RFC 8259 says JSON is always UTF-8, so the label should be ignored for JSON types; `fetch`'s own `Response.text()`/`.json()` also always decode as UTF-8. The fix uses the existing `isJsonContentType` check to pick a plain UTF-8 `TextDecoder` for JSON. Non-JSON responses still use the declared charset, so the test "decodes stream text using response charset when provided" should behave as before.
+
+I still haven't run the tests, so the fix is untested. The test command was refused: shell access in this run needs a person to approve it, and no one was there to do so. Running it again any other way would hit the same rule.
+
+To check the fix, run `npx ava --concurrency=2 "test/**" "!test/browser.ts"`. Both "HTTPError#data decodes … as UTF-8 regardless of charset" tests should now pass. Also check that "decodes stream text using response charset when provided" still passes, since it covers responses that aren't JSON and still use the declared charset.

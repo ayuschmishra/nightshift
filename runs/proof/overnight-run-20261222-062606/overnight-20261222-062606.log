@@ -1,0 +1,17 @@
+2026-12-22 06:26:06 +05:30 Keeping Windows awake
+2026-12-22 06:26:06 +05:30 overnight-run-20261222-062606: restart count 0
+2026-12-22 06:26:53 +05:30 baseline 1feef4d0774c3704a5bf1e36f3c9f4e10367b72a: 1562 passed
+2026-12-22 06:26:53 +05:30 Bug 1: landing at 1feef4d0774c3704a5bf1e36f3c9f4e10367b72a
+2026-12-22 06:26:54 +05:30 Bug 1: detect at f25062bf2dff27e25961bb0c05305a150ca01d9d
+2026-12-22 06:27:40 +05:30 detect f25062bf2dff27e25961bb0c05305a150ca01d9d: exit 1: http-error › HTTPError#data decodes application/json as UTF-8 regardless of charset; http-error › HTTPError#data decodes application/problem+json as UTF-8 regardless of charset
+2026-12-22 06:27:40 +05:30 Bug 1: diagnose at f25062bf2dff27e25961bb0c05305a150ca01d9d
+2026-12-22 06:27:40 +05:30 openai/gpt-oss-120b hit its daily limit; unavailable until 12/22/2026, 6:27:40 AM; Omega switches to qwen/qwen3.8-27b
+2026-12-22 06:27:40 +05:30 [qwen/qwen3.8-27b] Groq call 1: 1034 tokens (946 in, 88 out); this run 1034 tokens
+2026-12-22 06:27:40 +05:30 openai/gpt-oss-120b hit its daily limit; unavailable until 12/22/2026, 6:27:40 AM; Omega switches to qwen/qwen3.8-27b
+2026-12-22 06:27:40 +05:30 [qwen/qwen3.8-27b] Groq limiter: 1 requests / 1034 tokens in the last minute; waiting 59.7s
+2026-12-22 06:28:40 +05:30 [qwen/qwen3.8-27b] Groq call 2: 1872 tokens (1816 in, 56 out); this run 2906 tokens
+2026-12-22 06:28:40 +05:30 openai/gpt-oss-120b hit its daily limit; unavailable until 12/22/2026, 6:28:40 AM; Omega switches to qwen/qwen3.8-27b
+2026-12-22 06:28:40 +05:30 [qwen/qwen3.8-27b] Groq limiter: 1 requests / 1872 tokens in the last minute; waiting 59.8s
+2026-12-22 06:29:41 +05:30 [qwen/qwen3.8-27b] Groq call 3: 2699 tokens (2658 in, 41 out); this run 5605 tokens
+2026-12-22 06:29:41 +05:30 openai/gpt-oss-120b hit its daily limit; unavailable until 12/22/2026, 6:29:41 AM; Omega switches to qwen/qwen3.8-27b
+2026-12-22 06:29:41 +05:30 [qwen/qwen3.8-27b] Groq limiter: 1 requests / 2699 tokens in the last minute; waiting 59.8s

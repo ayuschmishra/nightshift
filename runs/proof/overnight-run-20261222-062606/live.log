@@ -1,0 +1,32 @@
+2026-12-22T00:56:06.341Z overnight-run-20261222-062606: restart count 0
+2026-12-22T00:56:53.056Z baseline 1feef4d0774c3704a5bf1e36f3c9f4e10367b72a: 1562 passed
+2026-12-22T00:56:53.634Z Bug 1: landing at 1feef4d0774c3704a5bf1e36f3c9f4e10367b72a
+2026-12-22T00:56:54.176Z Bug 1: detect at f25062bf2dff27e25961bb0c05305a150ca01d9d
+2026-12-22T00:57:40.070Z detect f25062bf2dff27e25961bb0c05305a150ca01d9d: exit 1: http-error › HTTPError#data decodes application/json as UTF-8 regardless of charset; http-error › HTTPError#data decodes application/problem+json as UTF-8 regardless of charset
+2026-12-22T00:57:40.075Z Bug 1: diagnose at f25062bf2dff27e25961bb0c05305a150ca01d9d
+2026-12-22T01:00:06.642Z overnight-run-20261222-062606: restart count 1
+2026-12-22T01:03:41.714Z Diagnosis unavailable: Error: Omega per-bug budget exhausted (30,000 tokens or 6 requests)
+2026-12-22T01:03:41.717Z Bug 1: repair at f25062bf2dff27e25961bb0c05305a150ca01d9d
+2026-12-22T01:04:14.621Z Tirion exit 0
+2026-12-22T01:04:14.624Z Bug 1: verify at f25062bf2dff27e25961bb0c05305a150ca01d9d
+2026-12-22T01:05:04.066Z verify f25062bf2dff27e25961bb0c05305a150ca01d9d: 1562 passed
+2026-12-22T01:05:04.920Z Bug 1: commit at f25062bf2dff27e25961bb0c05305a150ca01d9d
+2026-12-22T01:05:05.758Z Bug 1: fixed at e93a83dbde1889416f91acfb26dcb5256c42b820
+2026-12-22T01:10:55.079Z idle e93a83dbde1889416f91acfb26dcb5256c42b820: 1562 passed
+2026-12-22T01:16:44.066Z idle e93a83dbde1889416f91acfb26dcb5256c42b820: 1562 passed
+2026-12-22T01:16:44.683Z Bug 2: landing at e93a83dbde1889416f91acfb26dcb5256c42b820
+2026-12-22T01:16:45.301Z Bug 2: detect at 91587055655e69d245079898d140ea930fc2345f
+2026-12-22T01:17:35.081Z detect 91587055655e69d245079898d140ea930fc2345f: exit 1: stream › empty response body completes download progress; stream › empty request body completes upload progress
+2026-12-22T01:17:35.084Z Bug 2: diagnose at 91587055655e69d245079898d140ea930fc2345f
+2026-12-22T01:21:36.156Z Diagnosis unavailable: Error: Omega per-bug budget exhausted (30,000 tokens or 6 requests)
+2026-12-22T01:21:36.158Z Bug 2: repair at 91587055655e69d245079898d140ea930fc2345f
+2026-12-22T01:22:05.284Z Tirion exit 0
+2026-12-22T01:22:05.286Z Bug 2: verify at 91587055655e69d245079898d140ea930fc2345f
+2026-12-22T01:22:53.061Z verify 91587055655e69d245079898d140ea930fc2345f: 1562 passed
+2026-12-22T01:22:53.855Z Bug 2: commit at 91587055655e69d245079898d140ea930fc2345f
+2026-12-22T01:22:54.617Z Bug 2: fixed at 9fdab5296461ced5320e5e31fe7417928d66518d
+2026-12-22T01:28:42.060Z idle 9fdab5296461ced5320e5e31fe7417928d66518d: 1562 passed
+2026-12-22T01:34:29.057Z idle 9fdab5296461ced5320e5e31fe7417928d66518d: 1562 passed
+2026-12-22T01:40:16.057Z idle 9fdab5296461ced5320e5e31fe7417928d66518d: 1562 passed
+2026-12-22T01:41:53.066Z final 9fdab5296461ced5320e5e31fe7417928d66518d: 1562 passed
+2026-12-22T01:43:03.976Z Report: C:\Users\ASUS\Desktop\nightshift\runs\overnight-run-20261222-062606\report.md

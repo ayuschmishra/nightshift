@@ -1,0 +1,33 @@
+tirion: session sess_b0204c9370219a9c
+I made the fix, but I couldn't run the tests. The shell call for `npx ava --concurrency=2 "test/**" "!test/browser.ts"` was denied: it needed someone to approve it and no prompt was available. So nothing confirms the fix yet.
+
+**Changed:** `source/utils/body.ts`, lines 111–112 (in the `flush()` method of `withProgress`).
+
+Old:
+```ts
+flush() {
+	if (previousChunk) {
+		transferredBytes += previousChunk.byteLength;
+		onProgress?.({percent: 1, totalBytes: transferredBytes, transferredBytes}, previousChunk);
+	}
+},
+```
+New:
+```ts
+flush() {
+	if (previousChunk) {
+		transferredBytes += previousChunk.byteLength;
+		onProgress?.({percent: 1, totalBytes: transferredBytes, transferredBytes}, previousChunk);
+	} else {
+		onProgress?.({percent: 1, totalBytes: 0, transferredBytes: 0}, new Uint8Array());
+	}
+},
+```
+
+**Why it was wrong:** `withProgress` holds back each chunk and only reports it when the next chunk arrives or the stream ends. An empty body has no chunks, so `previousChunk` stays `undefined` when the stream ends, and the old code reported nothing at all. The documentation in `source/types/options.ts` (lines 296 and 325) says an empty stream should still report one final event with an empty chunk. That's what both failing tests check for: `{percent: 1, totalBytes: 0, transferredBytes: 0}` with `Uint8Array []`. The new `else` branch sends that event. Streams that do have data behave exactly as before.
+
+To check it, run `npx ava --concurrency=2 "test/**" "!test/browser.ts"`.
+
+I still haven't run the check, so the fix is unverified. The permission layer refused the shell call for `npx ava --concurrency=2 "test/**" "!test/browser.ts"` because it needed a person to approve it and no prompt was available. The denial says not to retry or work around it, so I haven't run any other command.
+
+To verify, run that command yourself, or allow it in your Local or User settings so it can run here.

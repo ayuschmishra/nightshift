@@ -1,0 +1,174 @@
+{
+  "id": "overnight-run-20261222-062606",
+  "target": "M:/ky",
+  "model": "groq:openai/gpt-oss-120b",
+  "rehearsal": true,
+  "start": 1797900966237,
+  "until": 1797903666237,
+  "restarts": 1,
+  "bugs": [
+    {
+      "seed": {
+        "sha": "854608078545442344a29a0714a50b978e6d77e9",
+        "message": "Fix UTF-8 decoding of JSON error responses",
+        "patch": "seeds/ky/8546080.patch",
+        "path": "source/core/Ky.ts",
+        "failing": [
+          "http-error › HTTPError#data decodes application/json as UTF-8 regardless of charset",
+          "http-error › HTTPError#data decodes application/problem+json as UTF-8 regardless of charset"
+        ],
+        "pass": 1562,
+        "fixedHash": "55b543457694aa0e72344cb3e8f06b3543c7610a4bc61f45f3530b997cf72f03",
+        "originalDiff": "diff --git a/source/core/Ky.ts b/source/core/Ky.ts\nindex 3389ef8..e7396ed 100644\n--- a/source/core/Ky.ts\n+++ b/source/core/Ky.ts\n@@ -875,7 +875,9 @@ export class Ky {\n \t\t\treturn undefined;\n \t\t}\n \n-\t\tconst decoder = createTextDecoder(response.headers.get('content-type') ?? '');\n+\t\tconst contentType = response.headers.get('content-type') ?? '';\n+\t\t// JSON uses UTF-8 regardless of the charset parameter (RFC 8259).\n+\t\tconst decoder = this.#isJsonContentType(contentType) ? new TextDecoder() : createTextDecoder(contentType);\n \t\tconst chunks: string[] = [];\n \t\tlet totalBytes = 0;",
+        "patchHash": "665a187f0641a422740198c9efa00d989a866a72c297fef26d54b71dac47a75e"
+      },
+      "due": 1797900966237,
+      "stage": "fixed",
+      "calls": 1,
+      "loops": 0,
+      "unchanged": 0,
+      "diff": "diff --git a/source/core/Ky.ts b/source/core/Ky.ts\nindex 182cf93..21b0e2f 100644\n--- a/source/core/Ky.ts\n+++ b/source/core/Ky.ts\n@@ -181,7 +181,8 @@ const readResponseText = async (response: Response, milliseconds: number, signal\n \t}\n \n \tconst contentType = response.headers.get('content-type') ?? '';\n-\tconst decoder = createTextDecoder(contentType);\n+\t// JSON is always UTF-8 (RFC 8259), so any `charset` parameter is ignored for it.\n+\tconst decoder = isJsonContentType(contentType) ? new TextDecoder() : createTextDecoder(contentType);\n \tconst chunks: string[] = [];\n \tlet totalBytes = 0;",
+      "usage": {
+        "qwen/qwen3.8-27b": {
+          "tokens": 11288,
+          "requests": 6
+        }
+      },
+      "resets": [],
+      "verdict": "different-but-passing",
+      "parent": "1feef4d0774c3704a5bf1e36f3c9f4e10367b72a",
+      "landing": "f25062bf2dff27e25961bb0c05305a150ca01d9d",
+      "landed": 1797901014175,
+      "detected": 1797901060072,
+      "failure": {
+        "exitCode": 1,
+        "passed": false,
+        "files": [],
+        "output": "  ✘ [fail]: http-error › HTTPError#data decodes application/json as UTF-8 regardless of charset\n  ✘ [fail]: http-error › HTTPError#data decodes application/problem+json as UTF-8 regardless of charset\n2 failing test(s):\n\n## http-error › HTTPError#data decodes application/json as UTF-8 regardless of charset\n  test\\http-error.ts:440\n   440:     t.deepEqual(error?.data, body);\n  Difference (- actual, + expected):\n  -   error: 'cafÃ© æ—¥æœ¬èªž ðŸŒ',\n  +   error: 'café 日本語 🌍',\n   439:\n   441:   });\n    {\n    }\n› <anonymous> (test/http-error.ts:440:5)\n\n## http-error › HTTPError#data decodes application/problem+json as UTF-8 regardless of charset\n  test\\http-error.ts:440\n   440:     t.deepEqual(error?.data, body);\n  Difference (- actual, + expected):\n  -   error: 'cafÃ© æ—¥æœ¬èªž ðŸŒ',\n  +   error: 'café 日本語 🌍',\n   439:\n   441:   });\n    {\n    }\n› <anonymous> (test/http-error.ts:440:5)\n...[truncated]\n\r\n  ✔ retry › cancelling an unused attempt preserves the complete upload for retries (166ms)\r\n  ✔ retry › uses the normalized retry limit when cloning request bodies (254ms)\r\n  ✔ retry › unused upload branches are cancelled after retrying a HTTP error (167ms)\r\n  ✔ retry › a retry after a timeout resends the complete request body (166ms)\r\n  ✔ retry › allows beforeRetry hooks to raise the retry limit (271ms)\r\n  ✔ retry › totalTimeout expires mid-delay between retries (232ms)\r\n  ✔ retry › only on defined status codes (323ms)\r\n  ✔ retry › not on POST (322ms)\r\n  ✔ retry › custom `afterStatusCodes` does not retry statuses missing from `statusCodes` (317ms)\r\n  ✔ retry › retry - numeric `retry: 0` in per-request options disables retries over object defaults (310ms)\r\n  ✔ retry › retry - extending an object `retry` with a number keeps `shouldRetry` (308ms)\r\n  ✔ retry › retry - `replaceOption` with a number replaces the whole object (308ms)\r\n  ✔ retry › doesn't retry on 413 with empty statusCodes and methods (303ms)\r\n  ✔ retry › doesn't retry on 413 with empty methods (302ms)\r\n  ✔ retry › doesn't retry when retry.limit is set to 0 (295ms)\r\n  ✔ retry › shouldRetry: returns false - prevents retry (275ms)\r\n  ✔ retry › shouldRetry: error propagates if shouldRetry throws (272ms)\r\n  ✔ retry › shouldRetry: receives proper Error instance even for HTTPError (267ms)\r\n  ✔ retry › shouldRetry: error propagates if shouldRetry returns rejected Promise (264ms)\r\n  ✔ retry › body read errors that are not network errors are thrown unchanged (253ms)\r\n  ✔ retry › retry - shorthand expansion does not rewrite nested user data with a `retry` key (318ms)\r\n  ✔ retry › retry - numeric shorthand over an object does not rewrite nested user data with a `retry` key (320ms)\r\n  ✔ retry › streaming body POST succeeds when retry.limit is 0 (305ms)\r\n  ✔ retry › totalTimeout can be overridden via extend() (267ms)\r\n  ✔ retry › totalTimeout bounds hanging HTTPError body reads when timeout is disabled (272ms)\r\n  ✔ retry › totalTimeout bounds hanging HTTPError body reads when timeout is larger (271ms)\r\n  ✔ retry › totalTimeout bounds hanging HTTPError parseJson when timeout is disabled (268ms)\r\n  ✔ retry › native body methods on the returned response are not wrapped (270ms)\r\n  ✔ retry › body read NetworkError runs beforeError hooks and is not retried (273ms)\r\n  ✔ retry › totalTimeout can be disabled via extend() (279ms)\r\n  ✔ retry › retry - numeric `retry` in per-request options keeps object defaults (352ms)\r\n  ✔ retry › doesn't retry on 413 without Retry-After header (368ms)\r\n  ✔ retry › retry - extending an object `retry` with a number keeps custom status codes (357ms)\r\n  ✔ retry › QUERY retries by default (379ms)\r\n  ✔ retry › retry - extending an object `retry` with a number keeps the other options (363ms)\r\n  ✔ retry › undefined resets an inherited retry delay without changing the parent (393ms)\r\n  ✔ retry › totalTimeout with timeout: false - per-attempt disabled, total enabled (355ms)\r\n  ✔ retry › NetworkError wraps a connection dropped while reading the body through shortcuts (410ms)\r\n  ✔ retry › jitter works with custom delay function (466ms)\r\n  ✔ retry › a body failing after the body read timed out does not run beforeError hooks again (456ms)\r\n  ✔ retry › totalTimeout bounds a never-ending shouldRetry callback (504ms)\r\n  ✔ retry › totalTimeout takes precedence over retry limit (505ms)\r\n  ✔ retry › shouldRetry: returns true cannot exceed totalTimeout budget (505ms)\r\n  ✔ retry › totalTimeout with timeout: false - exceeds total budget (502ms)\r\n  ✔ retry › totalTimeout smaller than timeout - effective timeout is capped (513ms)\r\n  ✔ retry › totalTimeout works with ky.create() (513ms)\r\n  ✔ retry › timeout: false does not throw TimeoutError during retries (582ms)\r\n  ✔ retry › shouldRetry: combines with default status code logic when returning undefined (572ms)\r\n  ✔ retry › streaming body POST retries and succeeds when retry.limit is above 0 (621ms)\r\n  ✔ retry › retryOnTimeout: false (default) - does not retry on timeout (648ms)\r\n  ✔ retry › shouldRetry: precedence over retryOnTimeout (637ms)\r\n  ✔ retry › totalTimeout does not bound a beforeError hook (662ms)\r\n  ✔ retry › extending with retry undefined resets an inherited number (1s)\r\n  ✔ retry › extending with retry undefined resets an inherited object (1s)\r\n  ✔ retry › Retry-After delay is bounded by totalTimeout budget (1.1s)\r\n  ✔ retry › retryOnTimeout: each retry gets the full per-attempt timeout (1.1s)\r\n  ✔ retry › status code 500 (1.2s)\r\n  ✔ retry › retry options ignore undefined overrides and keep defaults (1.2s)\r\n  ✔ retry › shouldRetry: returns undefined - uses default retry logic (1.1s)\r\n  ✔ retry › shouldRetry: receives correct state object (1.1s)\r\n  ✔ retry › shouldRetry: custom business logic with HTTPError (1.1s)\r\n  ✔ retry › shouldRetry: works with synchronous function (1.1s)\r\n  ✔ retry › shouldRetry: non-boolean return values fall through to default logic (1.1s)\r\n  ✔ retry › shouldRetry: retryCount starts at 1 for first retry (1.1s)\r\n  ✔ retry › shouldRetry: handles Promise return value correctly (1.1s)\r\n  ✔ retry › network error (1.2s)\r\n  ✔ retry › respect retry methods (1.2s)\r\n  ✔ retry › jitter: custom function applies custom jitter (1.3s)\r\n  ✔ retry › a TimeoutError names the request that was actually sent (2s)\r\n  ✔ retry › RateLimit-Reset delay seconds are respected like Retry-After (2.3s)\r\n  ✔ retry › jitter is not applied when Retry-After header is present (2.3s)\r\n  ✔ retry › respect number of retries (2.4s)\r\n  ✔ retry › retry - extending a numeric `retry` with an object keeps the limit (2.4s)\r\n  ✔ retry › does retry on 408 with methods provided as array (2.4s)\r\n  ✔ retry › does retry on 408 with methods provided as uppercase array (2.4s)\r\n  ✔ retry › does retry on 408 with statusCodes provided as array (2.4s)\r\n  ✔ retry › each retry gets the full per-attempt timeout (not a shared budget) (3.2s)\r\n  ✔ retry › respect 413 Retry-After (4.3s)\r\n  ✔ retry › respect custom `afterStatusCodes` (500) with Retry-After header (4.3s)\r\n  ✔ retry › shouldRetry: works with TimeoutError (4.3s)\r\n  ✔ retry › retry - can provide retry as number (4.8s)\r\n  ✔ retry › respect 413 Retry-After with HTTP date (5.3s)\r\n  ─\r\n\r\n  http-error › HTTPError#data decodes application/json as UTF-8 regardless of charset\r\n\r\n  test\\http-error.ts:440\r\n\r\n   439:                                    \n   440:     t.deepEqual(error?.data, body);\n   441:   });                              \r\n\r\n  Difference (- actual, + expected):\n\n    {\n  -   error: 'cafÃ© æ—¥æœ¬èªž ðŸŒ',\n  +   error: 'café 日本語 🌍',\n    }\r\n\r\n  › <anonymous> (test/http-error.ts:440:5)\r\n\r\n\r\n\r\n  http-error › HTTPError#data decodes application/problem+json as UTF-8 regardless of charset\r\n\r\n  test\\http-error.ts:440\r\n\r\n   439:                                    \n   440:     t.deepEqual(error?.data, body);\n   441:   });                              \r\n\r\n  Difference (- actual, + expected):\n\n    {\n  -   error: 'cafÃ© æ—¥æœ¬èªž ðŸŒ',\n  +   error: 'café 日本語 🌍',\n    }\r\n\r\n  › <anonymous> (test/http-error.ts:440:5)\r\n\r\n  ─\r\n\r\n  2 tests failed\r\n"
+      },
+      "note": "Error: Omega per-bug budget exhausted (30,000 tokens or 6 requests)",
+      "previous": "",
+      "transientStreak": 0,
+      "repaired": 1797901454621,
+      "verified": 1797901504284,
+      "fix": "e93a83dbde1889416f91acfb26dcb5256c42b820"
+    },
+    {
+      "seed": {
+        "sha": "99644d0169138eb0c42718f06862061288f05a96",
+        "message": "Fix progress callbacks for empty request and response bodies (#881)",
+        "patch": "seeds/ky/99644d0.patch",
+        "path": "source/utils/body.ts",
+        "failing": [
+          "stream › empty response body completes download progress",
+          "stream › empty request body completes upload progress"
+        ],
+        "pass": 1562,
+        "fixedHash": "f8352d2623a334f6d53a7c5df5bc105ce936b394e78e0102f1f7d3ddd7a770e8",
+        "originalDiff": "diff --git a/source/utils/body.ts b/source/utils/body.ts\nindex c3ba19c..b83d9a7 100644\n--- a/source/utils/body.ts\n+++ b/source/utils/body.ts\n@@ -68,10 +68,9 @@ const withProgress = (stream: ReadableStream<Uint8Array>, totalBytes: number, on\n \t\t\tpreviousChunk = currentChunk;\n \t\t},\n \t\tflush() {\n-\t\t\tif (previousChunk) {\n-\t\t\t\ttransferredBytes += previousChunk.byteLength;\n-\t\t\t\tonProgress?.({percent: 1, totalBytes: Math.max(totalBytes, transferredBytes), transferredBytes}, previousChunk);\n-\t\t\t}\n+\t\t\tconst finalChunk = previousChunk ?? new Uint8Array();\n+\t\t\ttransferredBytes += finalChunk.byteLength;\n+\t\t\tonProgress?.({percent: 1, totalBytes: Math.max(totalBytes, transferredBytes), transferredBytes}, finalChunk);\n \t\t},\n \t}));\n };",
+        "patchHash": "0087c7c787c0384f96f91ee0ac8156d8ac697681a87be43b5426826170603eb5"
+      },
+      "due": 1797902166237,
+      "stage": "fixed",
+      "calls": 1,
+      "loops": 0,
+      "unchanged": 0,
+      "diff": "diff --git a/source/utils/body.ts b/source/utils/body.ts\nindex 2f3e1d2..6799bfd 100644\n--- a/source/utils/body.ts\n+++ b/source/utils/body.ts\n@@ -108,6 +108,8 @@ const withProgress = (stream: ReadableStream<Uint8Array>, totalBytes: number, on\n \t\t\tif (previousChunk) {\n \t\t\t\ttransferredBytes += previousChunk.byteLength;\n \t\t\t\tonProgress?.({percent: 1, totalBytes: transferredBytes, transferredBytes}, previousChunk);\n+\t\t\t} else {\n+\t\t\t\tonProgress?.({percent: 1, totalBytes: 0, transferredBytes: 0}, new Uint8Array());\n \t\t\t}\n \t\t},\n \t}));",
+      "usage": {
+        "qwen/qwen3.8-27b": {
+          "tokens": 20260,
+          "requests": 4
+        }
+      },
+      "resets": [],
+      "verdict": "different-but-passing",
+      "parent": "e93a83dbde1889416f91acfb26dcb5256c42b820",
+      "landing": "91587055655e69d245079898d140ea930fc2345f",
+      "landed": 1797902205298,
+      "detected": 1797902255082,
+      "failure": {
+        "exitCode": 1,
+        "passed": false,
+        "files": [],
+        "output": "  ✘ [fail]: stream › empty response body completes download progress\n  ✘ [fail]: stream › empty request body completes upload progress\n2 failing test(s):\n\n## stream › empty response body completes download progress\n  Difference (- actual, + expected):\n  +   {\n  +     chunk: Uint8Array [],\n  +     progress: {\n  +       percent: 1,\n  +       totalBytes: 0,\n  +       transferredBytes: 0,\n  +     },\n  +   },\n  test\\stream.ts:629\n   628:   t.is(responseText, '');\n   629:   t.deepEqual(progressEvents, [{\n   630:     progress: {percent: 1, totalBytes: 0, transferredBytes: 0},\n    [\n    ]\n› <anonymous> (test/stream.ts:629:4)\n\n## stream › empty request body completes upload progress\n  Difference (- actual, + expected):\n  +   {\n  +     chunk: Uint8Array [],\n  +     progress: {\n  +       percent: 1,\n  +       totalBytes: 0,\n  +       transferredBytes: 0,\n  +     },\n  +   },\n  test\\stream.ts:42\n   41:   t.is(response.body, '');\n   42:   t.deepEqual(progressEvents, [{\n   43:     progress: {percent: 1, totalBytes: 0, transferredBytes: 0},\n    [\n    ]\n› <anonymous> (test/stream.ts:42:4)\n...[truncated]\neen retries (230ms)\r\n  ✔ retry › only on defined status codes (321ms)\r\n  ✔ retry › not on POST (320ms)\r\n  ✔ retry › custom `afterStatusCodes` does not retry statuses missing from `statusCodes` (315ms)\r\n  ✔ retry › retry - numeric `retry: 0` in per-request options disables retries over object defaults (304ms)\r\n  ✔ retry › retry - extending an object `retry` with a number keeps `shouldRetry` (302ms)\r\n  ✔ retry › retry - `replaceOption` with a number replaces the whole object (301ms)\r\n  ✔ retry › doesn't retry on 413 with empty statusCodes and methods (296ms)\r\n  ✔ retry › doesn't retry on 413 with empty methods (296ms)\r\n  ✔ retry › doesn't retry when retry.limit is set to 0 (287ms)\r\n  ✔ retry › shouldRetry: returns false - prevents retry (271ms)\r\n  ✔ retry › shouldRetry: error propagates if shouldRetry throws (265ms)\r\n  ✔ retry › shouldRetry: receives proper Error instance even for HTTPError (260ms)\r\n  ✔ retry › shouldRetry: error propagates if shouldRetry returns rejected Promise (258ms)\r\n  ✔ retry › body read errors that are not network errors are thrown unchanged (249ms)\r\n  ✔ retry › retry - numeric shorthand over an object does not rewrite nested user data with a `retry` key (314ms)\r\n  ✔ retry › retry - shorthand expansion does not rewrite nested user data with a `retry` key (312ms)\r\n  ✔ retry › streaming body POST succeeds when retry.limit is 0 (298ms)\r\n  ✔ retry › totalTimeout can be overridden via extend() (262ms)\r\n  ✔ retry › totalTimeout bounds hanging HTTPError body reads when timeout is disabled (265ms)\r\n  ✔ retry › totalTimeout bounds hanging HTTPError body reads when timeout is larger (265ms)\r\n  ✔ retry › totalTimeout bounds hanging HTTPError parseJson when timeout is disabled (264ms)\r\n  ✔ retry › native body methods on the returned response are not wrapped (266ms)\r\n  ✔ retry › body read NetworkError runs beforeError hooks and is not retried (270ms)\r\n  ✔ retry › totalTimeout can be disabled via extend() (275ms)\r\n  ✔ retry › retry - numeric `retry` in per-request options keeps object defaults (351ms)\r\n  ✔ retry › doesn't retry on 413 without Retry-After header (366ms)\r\n  ✔ retry › retry - extending an object `retry` with a number keeps custom status codes (352ms)\r\n  ✔ retry › QUERY retries by default (377ms)\r\n  ✔ retry › retry - extending an object `retry` with a number keeps the other options (363ms)\r\n  ✔ retry › undefined resets an inherited retry delay without changing the parent (387ms)\r\n  ✔ retry › totalTimeout with timeout: false - per-attempt disabled, total enabled (348ms)\r\n  ✔ retry › NetworkError wraps a connection dropped while reading the body through shortcuts (402ms)\r\n  ✔ retry › jitter works with custom delay function (437ms)\r\n  ✔ retry › a body failing after the body read timed out does not run beforeError hooks again (443ms)\r\n  ✔ retry › totalTimeout takes precedence over retry limit (507ms)\r\n  ✔ retry › totalTimeout bounds a never-ending shouldRetry callback (506ms)\r\n  ✔ retry › shouldRetry: returns true cannot exceed totalTimeout budget (506ms)\r\n  ✔ retry › totalTimeout with timeout: false - exceeds total budget (500ms)\r\n  ✔ retry › totalTimeout smaller than timeout - effective timeout is capped (514ms)\r\n  ✔ retry › totalTimeout works with ky.create() (513ms)\r\n  ✔ retry › timeout: false does not throw TimeoutError during retries (583ms)\r\n  ✔ retry › shouldRetry: combines with default status code logic when returning undefined (570ms)\r\n  ✔ retry › streaming body POST retries and succeeds when retry.limit is above 0 (606ms)\r\n  ✔ retry › retryOnTimeout: false (default) - does not retry on timeout (645ms)\r\n  ✔ retry › shouldRetry: precedence over retryOnTimeout (644ms)\r\n  ✔ retry › totalTimeout does not bound a beforeError hook (657ms)\r\n  ✔ retry › extending with retry undefined resets an inherited number (1s)\r\n  ✔ retry › extending with retry undefined resets an inherited object (1s)\r\n  ✔ retry › Retry-After delay is bounded by totalTimeout budget (1.1s)\r\n  ✔ retry › retryOnTimeout: each retry gets the full per-attempt timeout (1.1s)\r\n  ✔ retry › status code 500 (1.2s)\r\n  ✔ retry › retry options ignore undefined overrides and keep defaults (1.2s)\r\n  ✔ retry › shouldRetry: returns undefined - uses default retry logic (1.1s)\r\n  ✔ retry › shouldRetry: receives correct state object (1.1s)\r\n  ✔ retry › shouldRetry: custom business logic with HTTPError (1.1s)\r\n  ✔ retry › shouldRetry: works with synchronous function (1.1s)\r\n  ✔ retry › shouldRetry: non-boolean return values fall through to default logic (1.1s)\r\n  ✔ retry › shouldRetry: retryCount starts at 1 for first retry (1.1s)\r\n  ✔ retry › shouldRetry: handles Promise return value correctly (1.1s)\r\n  ✔ retry › network error (1.2s)\r\n  ✔ retry › respect retry methods (1.2s)\r\n  ✔ retry › jitter: custom function applies custom jitter (1.3s)\r\n  ✔ retry › a TimeoutError names the request that was actually sent (2s)\r\n  ✔ retry › RateLimit-Reset delay seconds are respected like Retry-After (2.3s)\r\n  ✔ retry › jitter is not applied when Retry-After header is present (2.2s)\r\n  ✔ retry › respect number of retries (2.4s)\r\n  ✔ retry › retry - extending a numeric `retry` with an object keeps the limit (2.4s)\r\n  ✔ retry › does retry on 408 with methods provided as array (2.4s)\r\n  ✔ retry › does retry on 408 with methods provided as uppercase array (2.4s)\r\n  ✔ retry › does retry on 408 with statusCodes provided as array (2.4s)\r\n  ✔ retry › each retry gets the full per-attempt timeout (not a shared budget) (3.2s)\r\n  ✔ retry › respect 413 Retry-After (4.3s)\r\n  ✔ retry › respect custom `afterStatusCodes` (500) with Retry-After header (4.3s)\r\n  ✔ retry › shouldRetry: works with TimeoutError (4.2s)\r\n  ✔ retry › retry - can provide retry as number (4.8s)\r\n  ✔ retry › respect 413 Retry-After with HTTP date (6.2s)\r\n  ─\r\n\r\n  stream › empty response body completes download progress\r\n\r\n  test\\stream.ts:629\r\n\r\n   628:   t.is(responseText, '');                                      \n   629:   t.deepEqual(progressEvents, [{                               \n   630:     progress: {percent: 1, totalBytes: 0, transferredBytes: 0},\r\n\r\n  Difference (- actual, + expected):\n\n    [\n  +   {\n  +     chunk: Uint8Array [],\n  +     progress: {\n  +       percent: 1,\n  +       totalBytes: 0,\n  +       transferredBytes: 0,\n  +     },\n  +   },\n    ]\r\n\r\n  › <anonymous> (test/stream.ts:629:4)\r\n\r\n\r\n\r\n  stream › empty request body completes upload progress\r\n\r\n  test\\stream.ts:42\r\n\r\n   41:   t.is(response.body, '');                                     \n   42:   t.deepEqual(progressEvents, [{                               \n   43:     progress: {percent: 1, totalBytes: 0, transferredBytes: 0},\r\n\r\n  Difference (- actual, + expected):\n\n    [\n  +   {\n  +     chunk: Uint8Array [],\n  +     progress: {\n  +       percent: 1,\n  +       totalBytes: 0,\n  +       transferredBytes: 0,\n  +     },\n  +   },\n    ]\r\n\r\n  › <anonymous> (test/stream.ts:42:4)\r\n\r\n  ─\r\n\r\n  2 tests failed\r\n"
+      },
+      "note": "Error: Omega per-bug budget exhausted (30,000 tokens or 6 requests)",
+      "previous": "",
+      "transientStreak": 0,
+      "repaired": 1797902525284,
+      "verified": 1797902573291,
+      "fix": "9fdab5296461ced5320e5e31fe7417928d66518d"
+    }
+  ],
+  "base": "1feef4d0774c3704a5bf1e36f3c9f4e10367b72a",
+  "head": "9fdab5296461ced5320e5e31fe7417928d66518d",
+  "checks": [
+    {
+      "at": 1797901013057,
+      "head": "1feef4d0774c3704a5bf1e36f3c9f4e10367b72a",
+      "result": "baseline: 1562 passed"
+    },
+    {
+      "at": 1797901060072,
+      "head": "f25062bf2dff27e25961bb0c05305a150ca01d9d",
+      "result": "detect: exit 1: http-error › HTTPError#data decodes application/json as UTF-8 regardless of charset; http-error › HTTPError#data decodes application/problem+json as UTF-8 regardless of charset"
+    },
+    {
+      "at": 1797901504067,
+      "head": "f25062bf2dff27e25961bb0c05305a150ca01d9d",
+      "result": "verify: 1562 passed"
+    },
+    {
+      "at": 1797901855080,
+      "head": "e93a83dbde1889416f91acfb26dcb5256c42b820",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1797902204067,
+      "head": "e93a83dbde1889416f91acfb26dcb5256c42b820",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1797902255082,
+      "head": "91587055655e69d245079898d140ea930fc2345f",
+      "result": "detect: exit 1: stream › empty response body completes download progress; stream › empty request body completes upload progress"
+    },
+    {
+      "at": 1797902573062,
+      "head": "91587055655e69d245079898d140ea930fc2345f",
+      "result": "verify: 1562 passed"
+    },
+    {
+      "at": 1797902922061,
+      "head": "9fdab5296461ced5320e5e31fe7417928d66518d",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1797903269058,
+      "head": "9fdab5296461ced5320e5e31fe7417928d66518d",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1797903616058,
+      "head": "9fdab5296461ced5320e5e31fe7417928d66518d",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1797903713067,
+      "head": "9fdab5296461ced5320e5e31fe7417928d66518d",
+      "result": "final: 1562 passed"
+    }
+  ],
+  "needsHuman": [],
+  "branchNote": "SonarQube's \"main\" branch for ayuschmishra_ky holds nightshift-target's code, not the repo's main: the SonarQube Cloud free plan does not return results for other branches.",
+  "sonar": {
+    "status": "ok",
+    "qualityGate": "OK",
+    "bugs": "1",
+    "codeSmells": "1",
+    "vulnerabilities": "0",
+    "dashboardUrl": "https://sonarcloud.io/dashboard?id=ayuschmishra_ky"
+  },
+  "commits": "9fdab52 Fix failing tests (2)\n9158705 Update library implementation (2)\ne93a83d Fix failing tests (1)\nf25062b Update library implementation (1)",
+  "finished": 1797903783970
+}

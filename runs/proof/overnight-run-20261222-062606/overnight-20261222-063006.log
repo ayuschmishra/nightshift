@@ -1,0 +1,52 @@
+2026-12-22 06:30:06 +05:30 Keeping Windows awake
+2026-12-22 06:30:06 +05:30 overnight-run-20261222-062606: restart count 1
+2026-12-22 06:30:06 +05:30 openai/gpt-oss-120b hit its daily limit; unavailable until 12/22/2026, 6:30:06 AM; Omega switches to qwen/qwen3.8-27b
+2026-12-22 06:30:06 +05:30 [qwen/qwen3.8-27b] Groq limiter: 1 requests / 2699 tokens in the last minute; waiting 34.2s
+2026-12-22 06:30:41 +05:30 [qwen/qwen3.8-27b] Groq call 1: 1024 tokens (946 in, 78 out); this run 1024 tokens
+2026-12-22 06:30:41 +05:30 openai/gpt-oss-120b hit its daily limit; unavailable until 12/22/2026, 6:30:41 AM; Omega switches to qwen/qwen3.8-27b
+2026-12-22 06:30:41 +05:30 [qwen/qwen3.8-27b] Groq limiter: 1 requests / 1024 tokens in the last minute; waiting 59.7s
+2026-12-22 06:31:41 +05:30 [qwen/qwen3.8-27b] Groq call 2: 1879 tokens (1808 in, 71 out); this run 2903 tokens
+2026-12-22 06:31:41 +05:30 openai/gpt-oss-120b hit its daily limit; unavailable until 12/22/2026, 6:31:41 AM; Omega switches to qwen/qwen3.8-27b
+2026-12-22 06:31:41 +05:30 [qwen/qwen3.8-27b] Groq limiter: 1 requests / 1879 tokens in the last minute; waiting 59.8s
+2026-12-22 06:32:41 +05:30 [qwen/qwen3.8-27b] Groq call 3: 2780 tokens (2765 in, 15 out); this run 5683 tokens
+2026-12-22 06:32:41 +05:30 [openai/gpt-oss-120b] Omega gets the failing tests only: 174 tokens (from 2005 in the full output)
+2026-12-22 06:32:41 +05:30 openai/gpt-oss-120b hit its daily limit; unavailable until 12/22/2026, 6:32:41 AM; Omega switches to qwen/qwen3.8-27b
+2026-12-22 06:32:41 +05:30 [qwen/qwen3.8-27b] Groq limiter: 1 requests / 2780 tokens in the last minute; waiting 59.8s
+2026-12-22 06:33:41 +05:30 Diagnosis unavailable: Error: Omega per-bug budget exhausted (30,000 tokens or 6 requests)
+2026-12-22 06:33:41 +05:30 Bug 1: repair at f25062bf2dff27e25961bb0c05305a150ca01d9d
+2026-12-22 06:34:14 +05:30 Tirion exit 0
+2026-12-22 06:34:14 +05:30 Bug 1: verify at f25062bf2dff27e25961bb0c05305a150ca01d9d
+2026-12-22 06:35:04 +05:30 verify f25062bf2dff27e25961bb0c05305a150ca01d9d: 1562 passed
+2026-12-22 06:35:04 +05:30 Bug 1: commit at f25062bf2dff27e25961bb0c05305a150ca01d9d
+2026-12-22 06:35:05 +05:30 Bug 1: fixed at e93a83dbde1889416f91acfb26dcb5256c42b820
+2026-12-22 06:40:55 +05:30 idle e93a83dbde1889416f91acfb26dcb5256c42b820: 1562 passed
+2026-12-22 06:46:44 +05:30 idle e93a83dbde1889416f91acfb26dcb5256c42b820: 1562 passed
+2026-12-22 06:46:44 +05:30 Bug 2: landing at e93a83dbde1889416f91acfb26dcb5256c42b820
+2026-12-22 06:46:45 +05:30 Bug 2: detect at 91587055655e69d245079898d140ea930fc2345f
+2026-12-22 06:47:35 +05:30 detect 91587055655e69d245079898d140ea930fc2345f: exit 1: stream › empty response body completes download progress; stream › empty request body completes upload progress
+2026-12-22 06:47:35 +05:30 Bug 2: diagnose at 91587055655e69d245079898d140ea930fc2345f
+2026-12-22 06:47:35 +05:30 openai/gpt-oss-120b hit its daily limit; unavailable until 12/22/2026, 6:47:35 AM; Omega switches to qwen/qwen3.8-27b
+2026-12-22 06:47:35 +05:30 [qwen/qwen3.8-27b] Groq call 4: 1073 tokens (939 in, 134 out); this run 6756 tokens
+2026-12-22 06:47:35 +05:30 openai/gpt-oss-120b hit its daily limit; unavailable until 12/22/2026, 6:47:35 AM; Omega switches to qwen/qwen3.8-27b
+2026-12-22 06:47:35 +05:30 [qwen/qwen3.8-27b] Groq limiter: 1 requests / 1073 tokens in the last minute; waiting 59.7s
+2026-12-22 06:48:36 +05:30 [qwen/qwen3.8-27b] Groq call 5: 3042 tokens (2930 in, 112 out); this run 9798 tokens
+2026-12-22 06:48:36 +05:30 openai/gpt-oss-120b hit its daily limit; unavailable until 12/22/2026, 6:48:36 AM; Omega switches to qwen/qwen3.8-27b
+2026-12-22 06:48:36 +05:30 [qwen/qwen3.8-27b] Groq limiter: 1 requests / 3042 tokens in the last minute; waiting 59.6s
+2026-12-22 06:49:36 +05:30 [qwen/qwen3.8-27b] Groq call 6: 3211 tokens (3124 in, 87 out); this run 13009 tokens
+2026-12-22 06:49:36 +05:30 [openai/gpt-oss-120b] Omega gets the failing tests only: 239 tokens (from 2005 in the full output)
+2026-12-22 06:49:36 +05:30 openai/gpt-oss-120b hit its daily limit; unavailable until 12/22/2026, 6:49:36 AM; Omega switches to qwen/qwen3.8-27b
+2026-12-22 06:49:36 +05:30 [qwen/qwen3.8-27b] Groq limiter: 1 requests / 3211 tokens in the last minute; waiting 59.6s
+2026-12-22 06:50:36 +05:30 qwen/qwen3.8-27b: tool_use_failed on attempt 1 of 2; retrying the same model
+2026-12-22 06:50:36 +05:30 [qwen/qwen3.8-27b] Groq limiter: 1 requests / 12934 tokens in the last minute; waiting 59.8s
+2026-12-22 06:51:36 +05:30 Diagnosis unavailable: Error: Omega per-bug budget exhausted (30,000 tokens or 6 requests)
+2026-12-22 06:51:36 +05:30 Bug 2: repair at 91587055655e69d245079898d140ea930fc2345f
+2026-12-22 06:52:05 +05:30 Tirion exit 0
+2026-12-22 06:52:05 +05:30 Bug 2: verify at 91587055655e69d245079898d140ea930fc2345f
+2026-12-22 06:52:53 +05:30 verify 91587055655e69d245079898d140ea930fc2345f: 1562 passed
+2026-12-22 06:52:53 +05:30 Bug 2: commit at 91587055655e69d245079898d140ea930fc2345f
+2026-12-22 06:52:54 +05:30 Bug 2: fixed at 9fdab5296461ced5320e5e31fe7417928d66518d
+2026-12-22 06:58:42 +05:30 idle 9fdab5296461ced5320e5e31fe7417928d66518d: 1562 passed
+2026-12-22 07:04:29 +05:30 idle 9fdab5296461ced5320e5e31fe7417928d66518d: 1562 passed
+2026-12-22 07:10:16 +05:30 idle 9fdab5296461ced5320e5e31fe7417928d66518d: 1562 passed
+2026-12-22 07:11:53 +05:30 final 9fdab5296461ced5320e5e31fe7417928d66518d: 1562 passed
+2026-12-22 07:13:03 +05:30 Report: C:\Users\ASUS\Desktop\nightshift\runs\overnight-run-20261222-062606\report.md

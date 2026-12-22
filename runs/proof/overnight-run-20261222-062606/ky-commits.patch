@@ -1,0 +1,107 @@
+From f25062bf2dff27e25961bb0c05305a150ca01d9d Mon Sep 17 00:00:00 2001
+From: nightshift <nightshift@localhost>
+Date: Tue, 22 Dec 2026 06:26:53 +0530
+Subject: [PATCH 1/4] Update library implementation (1)
+
+---
+ source/core/Ky.ts | 3 +--
+ 1 file changed, 1 insertion(+), 2 deletions(-)
+
+diff --git a/source/core/Ky.ts b/source/core/Ky.ts
+index b3cd23c..182cf93 100644
+--- a/source/core/Ky.ts
++++ b/source/core/Ky.ts
+@@ -181,8 +181,7 @@ const readResponseText = async (response: Response, milliseconds: number, signal
+ 	}
+ 
+ 	const contentType = response.headers.get('content-type') ?? '';
+-	// JSON uses UTF-8 regardless of the charset parameter (RFC 8259).
+-	const decoder = isJsonContentType(contentType) ? new TextDecoder() : createTextDecoder(contentType);
++	const decoder = createTextDecoder(contentType);
+ 	const chunks: string[] = [];
+ 	let totalBytes = 0;
+ 
+-- 
+2.56.0.windows.4
+
+From e93a83dbde1889416f91acfb26dcb5256c42b820 Mon Sep 17 00:00:00 2001
+From: nightshift <nightshift@localhost>
+Date: Tue, 22 Dec 2026 06:35:04 +0530
+Subject: [PATCH 2/4] Fix failing tests (1)
+
+---
+ source/core/Ky.ts | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/source/core/Ky.ts b/source/core/Ky.ts
+index 182cf93..21b0e2f 100644
+--- a/source/core/Ky.ts
++++ b/source/core/Ky.ts
+@@ -181,7 +181,8 @@ const readResponseText = async (response: Response, milliseconds: number, signal
+ 	}
+ 
+ 	const contentType = response.headers.get('content-type') ?? '';
+-	const decoder = createTextDecoder(contentType);
++	// JSON is always UTF-8 (RFC 8259), so any `charset` parameter is ignored for it.
++	const decoder = isJsonContentType(contentType) ? new TextDecoder() : createTextDecoder(contentType);
+ 	const chunks: string[] = [];
+ 	let totalBytes = 0;
+ 
+-- 
+2.56.0.windows.4
+
+From 91587055655e69d245079898d140ea930fc2345f Mon Sep 17 00:00:00 2001
+From: nightshift <nightshift@localhost>
+Date: Tue, 22 Dec 2026 06:46:44 +0530
+Subject: [PATCH 3/4] Update library implementation (2)
+
+---
+ source/utils/body.ts | 7 ++++---
+ 1 file changed, 4 insertions(+), 3 deletions(-)
+
+diff --git a/source/utils/body.ts b/source/utils/body.ts
+index 46778ba..2f3e1d2 100644
+--- a/source/utils/body.ts
++++ b/source/utils/body.ts
+@@ -105,9 +105,10 @@ const withProgress = (stream: ReadableStream<Uint8Array>, totalBytes: number, on
+ 			previousChunk = currentChunk;
+ 		},
+ 		flush() {
+-			const finalChunk = previousChunk ?? new Uint8Array();
+-			transferredBytes += finalChunk.byteLength;
+-			onProgress?.({percent: 1, totalBytes: transferredBytes, transferredBytes}, finalChunk);
++			if (previousChunk) {
++				transferredBytes += previousChunk.byteLength;
++				onProgress?.({percent: 1, totalBytes: transferredBytes, transferredBytes}, previousChunk);
++			}
+ 		},
+ 	}));
+ };
+-- 
+2.56.0.windows.4
+
+From 9fdab5296461ced5320e5e31fe7417928d66518d Mon Sep 17 00:00:00 2001
+From: nightshift <nightshift@localhost>
+Date: Tue, 22 Dec 2026 06:52:53 +0530
+Subject: [PATCH 4/4] Fix failing tests (2)
+
+---
+ source/utils/body.ts | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/source/utils/body.ts b/source/utils/body.ts
+index 2f3e1d2..6799bfd 100644
+--- a/source/utils/body.ts
++++ b/source/utils/body.ts
+@@ -108,6 +108,8 @@ const withProgress = (stream: ReadableStream<Uint8Array>, totalBytes: number, on
+ 			if (previousChunk) {
+ 				transferredBytes += previousChunk.byteLength;
+ 				onProgress?.({percent: 1, totalBytes: transferredBytes, transferredBytes}, previousChunk);
++			} else {
++				onProgress?.({percent: 1, totalBytes: 0, transferredBytes: 0}, new Uint8Array());
+ 			}
+ 		},
+ 	}));
+-- 
+2.56.0.windows.4
+
