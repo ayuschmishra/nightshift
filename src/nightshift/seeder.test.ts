@@ -1,0 +1,33 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { makeFixtureRoot } from "../agent/fixtures.js";
+import { Seeder, type Seed } from "./seeder.js";
+
+test("seed and rollback transactions recover on either side of the ref update", () => {
+  const root = makeFixtureRoot({ "source/a.ts": "good\n", "source/b.ts": "other\n" });
+  const home = makeFixtureRoot({ "a.patch": "--- a/source/a.ts\n+++ b/source/a.ts\n@@ -1 +1 @@\n-good\n+bad\n" });
+  const repo = new Seeder({ root, sample: false, sourceDirs: ["source"], protectedPaths: [], branch: "nightshift-target" }, home);
+  execFileSync("git", ["init", "-q", "-b", "nightshift-target"], { cwd: root });
+  repo.git("add", ".");
+  repo.git("commit", "-qm", "base");
+  const base = repo.head();
+  const index = join(home, "index");
+  const seed = { path: "source/a.ts", patch: "a.patch" } as Seed;
+  const land = () => repo.prepare(base, index, "Update sources", seed);
+  const tx = land();
+  repo.git("restore", `--source=${tx.tree}`, "--worktree", "--", seed.path);
+  assert.throws(land, /dirty/);
+  repo.publish(tx);
+  repo.publish(tx);
+  assert.equal(repo.git("rev-list", "--count", "HEAD"), "2");
+  writeFileSync(join(root, "source/b.ts"), "partial\n");
+  const undo = repo.prepare(tx.commit, index, "Restore sources", { restore: base });
+  repo.publish(undo);
+  repo.clean(undo.commit);
+  assert.equal(repo.git("diff", base), "");
+  repo.git("switch", "-c", "main");
+  assert.throws(() => repo.head(), /refusing/);
+});
