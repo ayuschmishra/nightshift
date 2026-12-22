@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { copyFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import type { ModelProvider } from "@future-agi/omega-core";
@@ -108,6 +109,8 @@ export class ModelPool {
   readonly models: string[];
   readonly limiters: RateLimiter[];
   private readonly providers: ModelProvider[];
+  /** Async descendants keep their original guard even after a timed-out job is replaced. */
+  readonly reservations = new AsyncLocalStorage<(index: number, tokens: number) => (actual: number) => void>();
   /** Per model: the time before which it is not tried again, and why. */
   private readonly blocked: { until: number; reason: string }[];
   /** The model that answered the latest call. */
@@ -129,7 +132,12 @@ export class ModelPool {
       });
     });
     this.providers = options.models.map((model, index) =>
-      limitProvider(options.makeProvider(model), this.limiters[index]),
+      limitProvider(options.makeProvider(model), this.limiters[index], {
+        reservation: () => {
+          const reserve = this.reservations.getStore();
+          return reserve && ((tokens) => reserve(index, tokens));
+        },
+      }),
     );
     this.blocked = options.models.map(() => ({ until: 0, reason: "" }));
   }

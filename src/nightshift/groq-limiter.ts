@@ -298,6 +298,8 @@ export class LongRateLimitError extends Error {
 export type LimitProviderOptions = {
   /** Most input tokens per request; defaults to requestBudget(limiter.limits). */
   maxRequestTokens?: number;
+  /** Optional job-scoped ledger; charge every physical attempt before dispatch. */
+  reservation?: () => ((tokens: number) => (actual: number) => void) | undefined;
 };
 
 /**
@@ -319,11 +321,25 @@ export function limitProvider(
           `${fit.omitted} older tool result(s) omitted, ${fit.cut} cut`,
       );
     }
-    const request = fit.request as unknown as Parameters<ModelProvider["generate"]>[0];
+    const reserve = options.reservation?.();
+    const fitted = fit.request as unknown as Parameters<ModelProvider["generate"]>[0];
+    const cap = fitted.maxOutputTokens;
+    const request = reserve ? {
+      ...fitted,
+      maxOutputTokens: cap && cap > 0 ? Math.min(cap, OUTPUT_RESERVE_TOKENS) : OUTPUT_RESERVE_TOKENS,
+    } : fitted;
     const rest = args.slice(1) as unknown[];
-    const estimate = fit.tokens + OUTPUT_RESERVE_TOKENS;
+    // Night jobs count serialized UTF-8 bytes, not the normal four-character heuristic.
+    const estimate = (reserve ? Buffer.byteLength(JSON.stringify(request)) : fit.tokens) + OUTPUT_RESERVE_TOKENS;
     for (let attempt = 0; ; attempt++) {
       const call = await limiter.acquire(estimate);
+      let settle;
+      try {
+        settle = reserve?.(estimate);
+      } catch (error) {
+        limiter.release(call);
+        throw error;
+      }
       try {
         const response = await (provider.generate as (...a: unknown[]) => ReturnType<ModelProvider["generate"]>)(
           request,
@@ -331,6 +347,7 @@ export function limitProvider(
         );
         const usage = response.usage;
         limiter.settle(call, usage?.totalTokens);
+        settle?.(call.tokens);
         limiter.log(
           `Groq call ${limiter.stats.requests}: ${call.tokens} tokens` +
             (usage?.totalTokens === undefined
@@ -340,7 +357,8 @@ export function limitProvider(
         );
         return response;
       } catch (error) {
-        limiter.release(call);
+        if (reserve) limiter.settle(call); // A failed dispatch still spent a night reservation.
+        else limiter.release(call);
         const wait = rateLimitWait(error, attempt);
         if (wait === undefined) throw error;
         limiter.stats.rateLimitErrors++;
