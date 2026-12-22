@@ -4,6 +4,9 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { assertTargetBranch, type Target } from "./target.js";
 
+// Do not resolve an executable from the target working directory or its PATH.
+const gitBinary = process.platform === "win32" ? "C:/Program Files/Git/cmd/git.exe" : "/usr/bin/git";
+
 export type Seed = {
   sha: string;
   message: string;
@@ -32,7 +35,7 @@ export class Seeder {
 
   private run(index: string | undefined, ...args: string[]) {
     assertTargetBranch(this.target);
-    return execFileSync("git", ["-c", "user.name=nightshift", "-c", "user.email=nightshift@localhost", ...args], {
+    return execFileSync(gitBinary, ["-c", "user.name=nightshift", "-c", "user.email=nightshift@localhost", ...args], {
       cwd: this.target.root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
       env: index ? { ...process.env, GIT_INDEX_FILE: index } : process.env,
     }).trimEnd();

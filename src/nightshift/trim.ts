@@ -59,7 +59,7 @@ export function extractFailures(output: string): FailureDetail[] {
   return failures;
 }
 
-const IMPORTANT = /^\s*(?:[-+] |Difference |(?:actual|expected|message|method|code|error):)|\b\w*Error\b|!==|Request failed with status/i;
+const IMPORTANT = /(?:^\s*(?:[-+] |Difference |(?:actual|expected|message|method|code|error):))|\b\w*Error\b|!==|Request failed with status/i;
 
 /** Keep all names ahead of detail so a large dump cannot crowd out a second failure. */
 export function pinnedEvidence(output: string): string {
