@@ -48,6 +48,6 @@ test("names precede dumps and UTF-8 clipping never splits a character", t => {
   assert.match(text, /^- roundtrip\n- another/);
   assert.match(text, /lib\/code.ts/);
   assert.ok(Buffer.byteLength(text) <= 6500);
-  assert.doesNotMatch(text, /�/);
+  assert.doesNotMatch(text, /\uFFFD/);
   assert.equal(initialEvidence(root, target, "compiler failed"), "compiler failed");
 });
