@@ -13,6 +13,11 @@ import { acquireLock, isProcessAlive, paths, releaseLock, runId, writeJsonAtomic
 import { sonarBranchNote, type Target } from "./target.js";
 
 const minute = 60_000;
+/** Exit code of a test run stopped by its timeout. */
+const timedOut = 124;
+const checkTries = 3;
+/** How far past the requested wait the clock may move before it is logged as possible sleep. */
+const sleepGap = 5 * minute;
 type Repository = Pick<Seeder, "git" | "head" | "clean" | "prepare" | "publish" | "diff">;
 export type Options = {
   repository?: Repository;
@@ -76,7 +81,8 @@ class Runner {
     appendFileSync(join(this.dir, "live.log"), `${new Date(this.now()).toISOString()} ${message}\n`);
     this.o.log?.(message);
   }
-  check(label: string) {
+  /** Runs the tests once and records the result. */
+  runCheck(label: string) {
     const head = this.repo.head();
     if (head !== this.s.head) throw new Error("Unexpected target HEAD");
     const result = this.o.deps.runTests(this.s.target);
@@ -87,14 +93,41 @@ class Runner {
     if (result.passed && pass !== this.s.bugs[0].seed.pass) throw new Error("Incomplete test run");
     return result;
   }
+  /** A timed-out run says nothing about the code, so it is rerun and never returned as a failure. */
+  check(label: string) {
+    for (let attempt = 1; ; attempt++) {
+      const result = this.runCheck(label);
+      if (result.exitCode !== timedOut) return result;
+      if (attempt === checkTries) {
+        this.save();
+        throw new Error(`${label} test check timed out ${checkTries} times; state saved, run the same command again to resume`);
+      }
+      this.log(`${label} test check timed out (try ${attempt}/${checkTries}); rerunning`);
+    }
+  }
+  noteGap(before: number, expected: number) {
+    const gap = this.now() - before;
+    if (gap - expected <= sleepGap) return;
+    this.log(`possible sleep: clock jumped ${(gap / minute).toFixed(1)} min during a ${(expected / minute).toFixed(1)} min wait`);
+    (this.s.sleeps ??= []).push({ at: before, gap, expected });
+  }
   async wait(until: number, label = "idle") {
     while (this.now() < until) {
-      await (this.o.sleep ?? sleep)(Math.min(5 * minute, until - this.now()));
+      const before = this.now();
+      const delay = Math.min(5 * minute, until - before);
+      await (this.o.sleep ?? sleep)(delay);
+      this.noteGap(before, delay);
       if (this.now() >= until) break;
       const result = this.check(label);
       this.save();
-      if (label === "idle" && !result.passed) throw new Error("Unexpected idle failure; refusing to stack a seed");
+      if (label === "idle" && !result.passed) this.recheckIdle();
     }
+  }
+  recheckIdle() {
+    this.log("Idle check failed; rerunning it once");
+    const result = this.check("idle rerun");
+    this.save();
+    if (!result.passed) throw new Error("Unexpected idle failure, confirmed by a rerun; state saved, refusing to stack a seed");
   }
   prepare(b: Bug, stage: "landing" | "commit" | "rollback") {
     const index = join(this.dir, `index-${process.pid}`);

@@ -2,8 +2,9 @@ import { spawn, type ChildProcess } from "node:child_process";
 
 /**
  * Asks Windows not to go to sleep while this process runs, through a helper PowerShell process that
- * holds SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED) and exits when this process
- * does. No setting changes; closing the lid still follows the power plan. Elsewhere does nothing.
+ * holds SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED) and exits
+ * when this process does. The display stays on too, because Modern Standby begins when the screen
+ * turns off. No setting changes; closing the lid still follows the power plan. Elsewhere does nothing.
  */
 export function keepAwake(): ChildProcess | undefined {
   if (process.platform !== "win32") return undefined;
@@ -11,7 +12,7 @@ export function keepAwake(): ChildProcess | undefined {
     "Add-Type -Namespace Nightshift -Name Power -MemberDefinition",
     "'[DllImport(\"kernel32.dll\")] public static extern uint SetThreadExecutionState(uint flags);'",
     "| Out-Null;",
-    "[Nightshift.Power]::SetThreadExecutionState(0x80000001) | Out-Null;",
+    "[Nightshift.Power]::SetThreadExecutionState(0x80000003) | Out-Null;",
     `while (Get-Process -Id ${process.pid} -ErrorAction SilentlyContinue) { Start-Sleep -Seconds 30 }`,
   ].join(" ");
   // An absolute path, so a writable PATH entry cannot substitute another program.

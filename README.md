@@ -192,8 +192,13 @@ checks. A check that overruns skips the slots it missed.
 - **Crash recovery.** Progress is saved after every step. If the process dies, run the same command
   again: it resumes the session on its original schedule and redoes the interrupted check.
   Ctrl+C stops cleanly and still writes a report marked as stopped early.
-- **Sleep.** On Windows the session asks the system not to sleep while it runs. Closing the lid still
-  follows your power plan, so keep the machine open and plugged in.
+- **Sleep.** On Windows the session asks the system not to sleep and to keep the display on while it
+  runs, since Modern Standby begins when the screen turns off. Closing the lid still follows your
+  power plan, so keep the machine open and plugged in. In the overnight run, a test check that times
+  out (exit 124) is logged and rerun, up to 3 tries, and never counts as a failed repair or a missing
+  failure; after 3 timeouts the run saves its state and stops. An idle check that fails is rerun once
+  before the run saves state and stops. If the clock jumps more than 5 minutes past a wait, the log
+  says "possible sleep" with the length of the gap, and the report lists it under *Possible sleep*.
 
 ## Output
 

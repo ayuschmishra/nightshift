@@ -50,6 +50,8 @@ export type Night = {
   restarts: number;
   bugs: Bug[];
   checks: { at: number; head: string; result: string }[];
+  /** Waits where the clock jumped far past the requested sleep, likely because the machine slept. */
+  sleeps?: { at: number; gap: number; expected: number }[];
   sonar?: SonarSnapshot;
   branchNote?: string;
   commits?: string;
@@ -57,6 +59,7 @@ export type Night = {
 };
 
 const stamp = (n?: number) => n === undefined ? "—" : new Date(n).toISOString();
+const minutes = (ms: number) => `${(ms / 60000).toFixed(1)} min`;
 const usage = (b: Bug) => Object.entries(b.usage).map(([model, u]) => `${model}: ${u.requests} requests, ${u.tokens} tokens`).join("; ") || "none";
 
 function section(b: Bug) {
@@ -84,6 +87,10 @@ export function writeNightReport(dir: string, state: Night) {
     "## Needs a human", ...(state.needsHuman.length ? state.needsHuman : ["Nothing."]), "",
     ...state.bugs.flatMap(section), "## Test checks (first to last)",
     ...state.checks.map(c => `- ${stamp(c.at)} ${c.head.slice(0, 8)}: ${c.result}`), "",
+    "## Possible sleep",
+    ...(state.sleeps?.length
+      ? state.sleeps.map(g => `- ${stamp(g.at)}: clock jumped ${minutes(g.gap)} during a ${minutes(g.expected)} wait`)
+      : ["None detected."]), "",
     "## SonarQube (ky)", JSON.stringify(state.sonar), state.branchNote ?? "", "",
     "## Local commits", "```", state.commits, "```", "",
   ];

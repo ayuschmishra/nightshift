@@ -192,6 +192,69 @@ test("capacity, overload and network failures back off across a restart without 
   assert.equal(s.bugs[0].transientStreak, 0);
 });
 
+const timeout = { exitCode: 124, passed: false, files: [], output: "Test run timed out after 20 min and was stopped." };
+
+test("a timed-out check is rerun at every stage and never counts as a failure", async () => {
+  const { options } = fake(undefined, true);
+  const tests = options.deps.runTests;
+  let calls = 0;
+  options.deps.runTests = target => ++calls % 2 ? timeout : tests(target);
+  const s = await overnight(options);
+  for (const label of ["baseline", "idle", "detect", "verify", "final"]) {
+    assert.ok(s.checks.some(c => c.result.startsWith(`${label}: exit 124`)), label);
+  }
+  for (const b of s.bugs) {
+    assert.equal(b.stage, "fixed");
+    assert.equal(b.loops, 0);
+  }
+  assert.deepEqual(s.needsHuman, []);
+  assert.match(readFileSync(join(options.root, "runs", s.id, "live.log"), "utf8"), /detect test check timed out \(try 1\/3\); rerunning/);
+});
+
+test("three timeouts in a row save state and stop", async () => {
+  const { options } = fake(undefined, true);
+  options.deps.runTests = () => timeout;
+  await assert.rejects(overnight(options), /baseline test check timed out 3 times; state saved/);
+  const state = JSON.parse(readFileSync(join(options.root, ".nightshift/overnight.json"), "utf8"));
+  assert.equal(state.checks.length, 3);
+});
+
+test("an idle failure is rerun once, and stops the run only when the rerun fails too", async () => {
+  for (const failures of [[4], [4, 5]]) {
+    const { options } = fake(undefined, true);
+    const tests = options.deps.runTests;
+    let calls = 0;
+    // Calls 1-3 are baseline, detect and verify of the first seed; call 4 is the first idle check.
+    options.deps.runTests = target => failures.includes(++calls) ? { ...timeout, exitCode: 1, output: fail } : tests(target);
+    if (failures.length === 1) {
+      const s = await overnight(options);
+      assert.ok(s.checks.some(c => c.result === "idle rerun: 1562 passed"));
+      assert.ok(s.bugs.every(b => b.stage === "fixed"));
+      continue;
+    }
+    await assert.rejects(overnight(options), /Unexpected idle failure, confirmed by a rerun; state saved/);
+    const state = JSON.parse(readFileSync(join(options.root, ".nightshift/overnight.json"), "utf8"));
+    assert.match(state.checks.at(-1).result, /^idle rerun: exit 1/);
+  }
+});
+
+test("a clock jump far past the wait is logged and reported as possible sleep", async () => {
+  const { options } = fake(undefined, true);
+  const advance = options.sleep!;
+  let slept = false;
+  options.sleep = async ms => {
+    await advance(ms);
+    if (!slept) await advance(30 * min);
+    slept = true;
+  };
+  const s = await overnight(options);
+  assert.deepEqual(s.sleeps?.map(g => [g.gap / min, g.expected / min]), [[35, 5]]);
+  assert.ok(s.bugs.every(b => b.stage === "fixed"));
+  const dir = join(options.root, "runs", s.id);
+  assert.match(readFileSync(join(dir, "live.log"), "utf8"), /possible sleep: clock jumped 35\.0 min during a 5\.0 min wait/);
+  assert.match(readFileSync(join(dir, "report.md"), "utf8"), /## Possible sleep\n- \S+: clock jumped 35\.0 min during a 5\.0 min wait/);
+});
+
 test("resume every phase including quota wait and verified commit without duplicating a seed", async () => {
   const { options, commits } = fake(undefined, true);
   const repair = options.deps.runTirion;
