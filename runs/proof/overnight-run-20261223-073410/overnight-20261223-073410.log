@@ -1,0 +1,201 @@
+2026-12-23 07:34:10 +05:30 Keeping Windows awake
+2026-12-23 07:34:10 +05:30 overnight-run-20261223-073410: restart count 0
+2026-12-23 07:34:54 +05:30 baseline 1feef4d0774c3704a5bf1e36f3c9f4e10367b72a: 1562 passed
+2026-12-23 07:34:54 +05:30 Bug 1: landing at 1feef4d0774c3704a5bf1e36f3c9f4e10367b72a
+2026-12-23 07:34:54 +05:30 Bug 1: detect at f6ca8dbfbdde375ff28257bd2a38d92eaeb36033
+2026-12-23 07:35:39 +05:30 detect f6ca8dbfbdde375ff28257bd2a38d92eaeb36033: exit 1: http-error › HTTPError#data decodes application/json as UTF-8 regardless of charset; http-error › HTTPError#data decodes application/problem+json as UTF-8 regardless of charset
+2026-12-23 07:35:39 +05:30 Bug 1: diagnose at f6ca8dbfbdde375ff28257bd2a38d92eaeb36033
+2026-12-23 07:35:40 +05:30 [openai/gpt-oss-120b] Groq call 1: 2359 tokens (2091 in, 41 out); this run 2359 tokens
+2026-12-23 07:35:40 +05:30 [openai/gpt-oss-120b] Groq limiter: 1 requests / 2359 tokens in the last minute; waiting 59.2s
+2026-12-23 07:36:39 +05:30 [openai/gpt-oss-120b] Groq call 2: 2520 tokens (2491 in, 13 out); this run 4879 tokens
+2026-12-23 07:36:39 +05:30 [openai/gpt-oss-120b] Omega gets the failing tests only: 174 tokens (from 2005 in the full output)
+2026-12-23 07:36:39 +05:30 [openai/gpt-oss-120b] Groq limiter: 1 requests / 2520 tokens in the last minute; waiting 59.9s
+2026-12-23 07:37:41 +05:30 [openai/gpt-oss-120b] Groq call 3: 3138 tokens (2114 in, 634 out); this run 8017 tokens
+2026-12-23 07:37:41 +05:30 [openai/gpt-oss-120b] Diagnosis written by openai/gpt-oss-120b
+2026-12-23 07:37:41 +05:30 Bug 1: repair at f6ca8dbfbdde375ff28257bd2a38d92eaeb36033
+2026-12-23 07:38:08 +05:30 Tirion exit 0
+2026-12-23 07:38:08 +05:30 Bug 1: verify at f6ca8dbfbdde375ff28257bd2a38d92eaeb36033
+2026-12-23 07:38:53 +05:30 verify f6ca8dbfbdde375ff28257bd2a38d92eaeb36033: 1562 passed
+2026-12-23 07:38:53 +05:30 Bug 1: commit at f6ca8dbfbdde375ff28257bd2a38d92eaeb36033
+2026-12-23 07:38:54 +05:30 Bug 1: fixed at 4e9efc6c0382870b70d7ba97fa0924d57cd22fea
+2026-12-23 07:44:38 +05:30 idle 4e9efc6c0382870b70d7ba97fa0924d57cd22fea: 1562 passed
+2026-12-23 07:50:22 +05:30 idle 4e9efc6c0382870b70d7ba97fa0924d57cd22fea: 1562 passed
+2026-12-23 07:56:08 +05:30 idle 4e9efc6c0382870b70d7ba97fa0924d57cd22fea: 1562 passed
+2026-12-23 08:01:56 +05:30 idle 4e9efc6c0382870b70d7ba97fa0924d57cd22fea: 1562 passed
+2026-12-23 08:07:44 +05:30 idle 4e9efc6c0382870b70d7ba97fa0924d57cd22fea: 1562 passed
+2026-12-23 08:13:35 +05:30 idle 4e9efc6c0382870b70d7ba97fa0924d57cd22fea: 1562 passed
+2026-12-23 08:19:24 +05:30 idle 4e9efc6c0382870b70d7ba97fa0924d57cd22fea: 1562 passed
+2026-12-23 08:25:14 +05:30 idle 4e9efc6c0382870b70d7ba97fa0924d57cd22fea: 1562 passed
+2026-12-23 08:29:11 +05:30 Bug 2: landing at 4e9efc6c0382870b70d7ba97fa0924d57cd22fea
+2026-12-23 08:29:11 +05:30 Bug 2: detect at 7cfd9b65f41fe834c266faadcc252c3381a48c41
+2026-12-23 08:30:00 +05:30 detect 7cfd9b65f41fe834c266faadcc252c3381a48c41: exit 1: stream › empty response body completes download progress; stream › empty request body completes upload progress
+2026-12-23 08:30:00 +05:30 Bug 2: diagnose at 7cfd9b65f41fe834c266faadcc252c3381a48c41
+2026-12-23 08:30:01 +05:30 [openai/gpt-oss-120b] Groq call 4: 3015 tokens (1991 in, 526 out); this run 11032 tokens
+2026-12-23 08:30:01 +05:30 [openai/gpt-oss-120b] Groq limiter: 1 requests / 3015 tokens in the last minute; waiting 58.6s
+2026-12-23 08:31:01 +05:30 [openai/gpt-oss-120b] Groq call 5: 2738 tokens (2666 in, 46 out); this run 13770 tokens
+2026-12-23 08:31:01 +05:30 [openai/gpt-oss-120b] Groq limiter: 1 requests / 2738 tokens in the last minute; waiting 59.5s
+2026-12-23 08:32:02 +05:30 [openai/gpt-oss-120b] Groq call 6: 3570 tokens (2546 in, 452 out); this run 17340 tokens
+2026-12-23 08:32:02 +05:30 [openai/gpt-oss-120b] Diagnosis written by openai/gpt-oss-120b
+2026-12-23 08:32:02 +05:30 Bug 2: repair at 7cfd9b65f41fe834c266faadcc252c3381a48c41
+2026-12-23 08:32:38 +05:30 Tirion exit 0
+2026-12-23 08:32:38 +05:30 Bug 2: verify at 7cfd9b65f41fe834c266faadcc252c3381a48c41
+2026-12-23 08:33:25 +05:30 verify 7cfd9b65f41fe834c266faadcc252c3381a48c41: 1562 passed
+2026-12-23 08:33:25 +05:30 Bug 2: commit at 7cfd9b65f41fe834c266faadcc252c3381a48c41
+2026-12-23 08:33:26 +05:30 Bug 2: fixed at 3e7450c12e15ebcb396bbefc468d0690afa0f1e5
+2026-12-23 08:39:11 +05:30 idle 3e7450c12e15ebcb396bbefc468d0690afa0f1e5: 1562 passed
+2026-12-23 08:44:55 +05:30 idle 3e7450c12e15ebcb396bbefc468d0690afa0f1e5: 1562 passed
+2026-12-23 08:50:39 +05:30 idle 3e7450c12e15ebcb396bbefc468d0690afa0f1e5: 1562 passed
+2026-12-23 08:56:23 +05:30 idle 3e7450c12e15ebcb396bbefc468d0690afa0f1e5: 1562 passed
+2026-12-23 09:02:07 +05:30 idle 3e7450c12e15ebcb396bbefc468d0690afa0f1e5: 1562 passed
+2026-12-23 09:07:47 +05:30 idle 3e7450c12e15ebcb396bbefc468d0690afa0f1e5: 1562 passed
+2026-12-23 09:13:31 +05:30 idle 3e7450c12e15ebcb396bbefc468d0690afa0f1e5: 1562 passed
+2026-12-23 09:19:15 +05:30 idle 3e7450c12e15ebcb396bbefc468d0690afa0f1e5: 1562 passed
+2026-12-23 09:24:10 +05:30 Bug 3: landing at 3e7450c12e15ebcb396bbefc468d0690afa0f1e5
+2026-12-23 09:24:11 +05:30 Bug 3: detect at 60b9abeecb38aa6c306eebf4890476d752c8f921
+2026-12-23 09:24:55 +05:30 detect 60b9abeecb38aa6c306eebf4890476d752c8f921: exit 1: main › json merging replaces arrays with objects; main › json merging replaces arrays with objects in nested properties
+2026-12-23 09:24:55 +05:30 Bug 3: diagnose at 60b9abeecb38aa6c306eebf4890476d752c8f921
+2026-12-23 09:24:55 +05:30 [openai/gpt-oss-120b] Groq call 7: 1979 tokens (1950 in, 19 out); this run 19319 tokens
+2026-12-23 09:24:55 +05:30 [openai/gpt-oss-120b] Omega gets the failing tests only: 174 tokens (from 2005 in the full output)
+2026-12-23 09:24:55 +05:30 [openai/gpt-oss-120b] Groq limiter: 1 requests / 1979 tokens in the last minute; waiting 59.9s
+2026-12-23 09:25:56 +05:30 [openai/gpt-oss-120b] Groq call 8: 2434 tokens (2355 in, 36 out); this run 21753 tokens
+2026-12-23 09:25:56 +05:30 [openai/gpt-oss-120b] Groq limiter: 1 requests / 2434 tokens in the last minute; waiting 59.6s
+2026-12-23 09:26:57 +05:30 [openai/gpt-oss-120b] Groq call 9: 3338 tokens (2314 in, 374 out); this run 25091 tokens
+2026-12-23 09:26:57 +05:30 [openai/gpt-oss-120b] Diagnosis written by openai/gpt-oss-120b
+2026-12-23 09:26:57 +05:30 Bug 3: repair at 60b9abeecb38aa6c306eebf4890476d752c8f921
+2026-12-23 09:27:32 +05:30 Tirion exit 0
+2026-12-23 09:27:32 +05:30 Bug 3: verify at 60b9abeecb38aa6c306eebf4890476d752c8f921
+2026-12-23 09:28:16 +05:30 verify 60b9abeecb38aa6c306eebf4890476d752c8f921: 1562 passed
+2026-12-23 09:28:16 +05:30 Bug 3: commit at 60b9abeecb38aa6c306eebf4890476d752c8f921
+2026-12-23 09:28:17 +05:30 Bug 3: fixed at 20eab292fb3ee812bc2153aeb7228b22885d384e
+2026-12-23 09:34:03 +05:30 idle 20eab292fb3ee812bc2153aeb7228b22885d384e: 1562 passed
+2026-12-23 09:39:51 +05:30 idle 20eab292fb3ee812bc2153aeb7228b22885d384e: 1562 passed
+2026-12-23 09:45:40 +05:30 idle 20eab292fb3ee812bc2153aeb7228b22885d384e: 1562 passed
+2026-12-23 09:51:29 +05:30 idle 20eab292fb3ee812bc2153aeb7228b22885d384e: 1562 passed
+2026-12-23 09:57:18 +05:30 idle 20eab292fb3ee812bc2153aeb7228b22885d384e: 1562 passed
+2026-12-23 10:03:07 +05:30 idle 20eab292fb3ee812bc2153aeb7228b22885d384e: 1562 passed
+2026-12-23 10:08:54 +05:30 idle 20eab292fb3ee812bc2153aeb7228b22885d384e: 1562 passed
+2026-12-23 10:14:42 +05:30 idle 20eab292fb3ee812bc2153aeb7228b22885d384e: 1562 passed
+2026-12-23 10:19:10 +05:30 Bug 4: landing at 20eab292fb3ee812bc2153aeb7228b22885d384e
+2026-12-23 10:19:11 +05:30 Bug 4: detect at 2ef22067a2faf37b388b1a3b6ac3ce2991932046
+2026-12-23 10:19:58 +05:30 detect 2ef22067a2faf37b388b1a3b6ac3ce2991932046: exit 1: main › parseJson option with response.json() and onDownloadProgress; main › parseJson receives the request and the streamed response with onDownloadProgress; main › parseJson option is kept by response.clone(); response-consumption › redirected progress clones retain metadata and use their own parser response context
+2026-12-23 10:19:58 +05:30 Bug 4: diagnose at 2ef22067a2faf37b388b1a3b6ac3ce2991932046
+2026-12-23 10:19:58 +05:30 [openai/gpt-oss-120b] Groq call 10: 2019 tokens (1984 in, 19 out); this run 27110 tokens
+2026-12-23 10:19:58 +05:30 [openai/gpt-oss-120b] Omega gets the failing tests only: 362 tokens (from 2005 in the full output)
+2026-12-23 10:19:58 +05:30 [openai/gpt-oss-120b] Groq limiter: 1 requests / 2019 tokens in the last minute; waiting 59.9s
+2026-12-23 10:20:59 +05:30 [openai/gpt-oss-120b] Groq call 11: 2708 tokens (2616 in, 37 out); this run 29818 tokens
+2026-12-23 10:20:59 +05:30 [openai/gpt-oss-120b] Groq limiter: 1 requests / 2708 tokens in the last minute; waiting 59.5s
+2026-12-23 10:22:00 +05:30 [openai/gpt-oss-120b] Groq call 12: 3363 tokens (2339 in, 52 out); this run 33181 tokens
+2026-12-23 10:22:00 +05:30 [openai/gpt-oss-120b] Groq limiter: 1 requests / 3363 tokens in the last minute; waiting 58.1s
+2026-12-23 10:23:00 +05:30 [openai/gpt-oss-120b] Groq call 13: 3363 tokens (2339 in, 896 out); this run 36544 tokens
+2026-12-23 10:23:00 +05:30 [openai/gpt-oss-120b] Diagnosis written by openai/gpt-oss-120b
+2026-12-23 10:23:00 +05:30 Bug 4: repair at 2ef22067a2faf37b388b1a3b6ac3ce2991932046
+2026-12-23 10:23:38 +05:30 Tirion exit 0
+2026-12-23 10:23:38 +05:30 Bug 4: verify at 2ef22067a2faf37b388b1a3b6ac3ce2991932046
+2026-12-23 10:24:27 +05:30 verify 2ef22067a2faf37b388b1a3b6ac3ce2991932046: 1562 passed
+2026-12-23 10:24:27 +05:30 Bug 4: commit at 2ef22067a2faf37b388b1a3b6ac3ce2991932046
+2026-12-23 10:24:28 +05:30 Bug 4: fixed at 6b7861db83caaddf1456e40ae7fdd4ab078fb66e
+2026-12-23 10:30:16 +05:30 idle 6b7861db83caaddf1456e40ae7fdd4ab078fb66e: 1562 passed
+2026-12-23 10:36:04 +05:30 idle 6b7861db83caaddf1456e40ae7fdd4ab078fb66e: 1562 passed
+2026-12-23 10:41:52 +05:30 idle 6b7861db83caaddf1456e40ae7fdd4ab078fb66e: 1562 passed
+2026-12-23 10:47:40 +05:30 idle 6b7861db83caaddf1456e40ae7fdd4ab078fb66e: 1562 passed
+2026-12-23 10:53:28 +05:30 idle 6b7861db83caaddf1456e40ae7fdd4ab078fb66e: 1562 passed
+2026-12-23 10:59:16 +05:30 idle 6b7861db83caaddf1456e40ae7fdd4ab078fb66e: 1562 passed
+2026-12-23 11:05:03 +05:30 idle 6b7861db83caaddf1456e40ae7fdd4ab078fb66e: 1562 passed
+2026-12-23 11:10:49 +05:30 idle 6b7861db83caaddf1456e40ae7fdd4ab078fb66e: 1562 passed
+2026-12-23 11:14:10 +05:30 Bug 5: landing at 6b7861db83caaddf1456e40ae7fdd4ab078fb66e
+2026-12-23 11:14:11 +05:30 Bug 5: detect at 7f5a2a3841f4940f78a34f857beaf1f5235b5505
+2026-12-23 11:15:02 +05:30 detect 7f5a2a3841f4940f78a34f857beaf1f5235b5505: exit 1: fetch › the timeout of a synchronously throwing attempt does not abort a retried attempt that reads its body late; fetch › the timeout of a synchronously throwing attempt does not abort the retried attempt
+2026-12-23 11:15:02 +05:30 Bug 5: diagnose at 7f5a2a3841f4940f78a34f857beaf1f5235b5505
+2026-12-23 11:15:03 +05:30 [openai/gpt-oss-120b] Groq call 14: 2520 tokens (1973 in, 47 out); this run 39064 tokens
+2026-12-23 11:15:03 +05:30 [openai/gpt-oss-120b] Groq limiter: 1 requests / 2520 tokens in the last minute; waiting 58.8s
+2026-12-23 11:16:04 +05:30 [openai/gpt-oss-120b] Groq call 15: 3319 tokens (2295 in, 284 out); this run 42383 tokens
+2026-12-23 11:16:04 +05:30 [openai/gpt-oss-120b] Groq limiter: 1 requests / 3319 tokens in the last minute; waiting 58.1s
+2026-12-23 11:17:04 +05:30 [openai/gpt-oss-120b] Groq call 16: 3319 tokens (2295 in, 403 out); this run 45702 tokens
+2026-12-23 11:17:04 +05:30 [openai/gpt-oss-120b] Diagnosis written by openai/gpt-oss-120b
+2026-12-23 11:17:04 +05:30 Bug 5: repair at 7f5a2a3841f4940f78a34f857beaf1f5235b5505
+2026-12-23 11:17:32 +05:30 Tirion exit 0
+2026-12-23 11:17:32 +05:30 Bug 5: verify at 7f5a2a3841f4940f78a34f857beaf1f5235b5505
+2026-12-23 11:18:20 +05:30 verify 7f5a2a3841f4940f78a34f857beaf1f5235b5505: 1562 passed
+2026-12-23 11:18:20 +05:30 Bug 5: commit at 7f5a2a3841f4940f78a34f857beaf1f5235b5505
+2026-12-23 11:18:21 +05:30 Bug 5: fixed at 08318b21210e1bc499539df6b0c8d05683eb5da4
+2026-12-23 11:24:08 +05:30 idle 08318b21210e1bc499539df6b0c8d05683eb5da4: 1562 passed
+2026-12-23 11:29:54 +05:30 idle 08318b21210e1bc499539df6b0c8d05683eb5da4: 1562 passed
+2026-12-23 11:35:40 +05:30 idle 08318b21210e1bc499539df6b0c8d05683eb5da4: 1562 passed
+2026-12-23 11:41:26 +05:30 idle 08318b21210e1bc499539df6b0c8d05683eb5da4: 1562 passed
+2026-12-23 11:47:12 +05:30 idle 08318b21210e1bc499539df6b0c8d05683eb5da4: 1562 passed
+2026-12-23 11:52:58 +05:30 idle 08318b21210e1bc499539df6b0c8d05683eb5da4: 1562 passed
+2026-12-23 11:58:44 +05:30 idle 08318b21210e1bc499539df6b0c8d05683eb5da4: 1562 passed
+2026-12-23 12:04:30 +05:30 idle 08318b21210e1bc499539df6b0c8d05683eb5da4: 1562 passed
+2026-12-23 12:09:10 +05:30 Bug 6: landing at 08318b21210e1bc499539df6b0c8d05683eb5da4
+2026-12-23 12:09:11 +05:30 Bug 6: detect at 9d4c9225c720d82951bd5efe361a2d3b537beee4
+2026-12-23 12:09:59 +05:30 detect 9d4c9225c720d82951bd5efe361a2d3b537beee4: exit 1: headers › json option overrides `content-type` inherited from a Request input body
+2026-12-23 12:09:59 +05:30 Bug 6: diagnose at 9d4c9225c720d82951bd5efe361a2d3b537beee4
+2026-12-23 12:09:59 +05:30 [openai/gpt-oss-120b] Groq call 17: 2205 tokens (1929 in, 47 out); this run 47907 tokens
+2026-12-23 12:09:59 +05:30 [openai/gpt-oss-120b] Groq limiter: 1 requests / 2205 tokens in the last minute; waiting 59.4s
+2026-12-23 12:11:01 +05:30 [openai/gpt-oss-120b] Groq call 18: 3525 tokens (2501 in, 328 out); this run 51432 tokens
+2026-12-23 12:11:01 +05:30 [openai/gpt-oss-120b] Groq limiter: 1 requests / 3525 tokens in the last minute; waiting 58.2s
+2026-12-23 12:12:01 +05:30 [openai/gpt-oss-120b] Groq call 19: 3525 tokens (2501 in, 12 out); this run 54957 tokens
+2026-12-23 12:12:01 +05:30 [openai/gpt-oss-120b] Groq limiter: 1 requests / 3525 tokens in the last minute; waiting 58.1s
+2026-12-23 12:13:01 +05:30 [openai/gpt-oss-120b] Groq call 20: 3525 tokens (2501 in, 775 out); this run 58482 tokens
+2026-12-23 12:13:01 +05:30 [openai/gpt-oss-120b] Diagnosis written by openai/gpt-oss-120b
+2026-12-23 12:13:01 +05:30 Bug 6: repair at 9d4c9225c720d82951bd5efe361a2d3b537beee4
+2026-12-23 12:13:32 +05:30 Tirion exit 0
+2026-12-23 12:13:32 +05:30 Bug 6: verify at 9d4c9225c720d82951bd5efe361a2d3b537beee4
+2026-12-23 12:14:19 +05:30 verify 9d4c9225c720d82951bd5efe361a2d3b537beee4: 1562 passed
+2026-12-23 12:14:19 +05:30 Bug 6: commit at 9d4c9225c720d82951bd5efe361a2d3b537beee4
+2026-12-23 12:14:20 +05:30 Bug 6: fixed at 36fd89baa4827990e59084815afa839f1cd533c8
+2026-12-23 12:20:07 +05:30 idle 36fd89baa4827990e59084815afa839f1cd533c8: 1562 passed
+2026-12-23 12:25:53 +05:30 idle 36fd89baa4827990e59084815afa839f1cd533c8: 1562 passed
+2026-12-23 12:31:39 +05:30 idle 36fd89baa4827990e59084815afa839f1cd533c8: 1562 passed
+2026-12-23 12:37:25 +05:30 idle 36fd89baa4827990e59084815afa839f1cd533c8: 1562 passed
+2026-12-23 12:43:11 +05:30 idle 36fd89baa4827990e59084815afa839f1cd533c8: 1562 passed
+2026-12-23 12:48:57 +05:30 idle 36fd89baa4827990e59084815afa839f1cd533c8: 1562 passed
+2026-12-23 12:54:43 +05:30 idle 36fd89baa4827990e59084815afa839f1cd533c8: 1562 passed
+2026-12-23 13:00:29 +05:30 idle 36fd89baa4827990e59084815afa839f1cd533c8: 1562 passed
+2026-12-23 13:04:10 +05:30 Bug 7: landing at 36fd89baa4827990e59084815afa839f1cd533c8
+2026-12-23 13:04:11 +05:30 Bug 7: detect at 9edc22a48e4210d15982b33f26df0a447c1aa9b7
+2026-12-23 13:04:58 +05:30 detect 9edc22a48e4210d15982b33f26df0a447c1aa9b7: exit 1: main › re-adding a key after an earlier deletion still removes it from the input URL; main › re-adding a key after an earlier deletion through .extend() still removes it from the input URL; main › merging a URLSearchParams layer that deleted and re-added a key keeps the re-added value
+2026-12-23 13:04:58 +05:30 Bug 7: diagnose at 9edc22a48e4210d15982b33f26df0a447c1aa9b7
+2026-12-23 13:04:59 +05:30 [openai/gpt-oss-120b] Groq call 21: 2619 tokens (2052 in, 45 out); this run 61101 tokens
+2026-12-23 13:04:59 +05:30 [openai/gpt-oss-120b] Groq limiter: 1 requests / 2619 tokens in the last minute; waiting 58.9s
+2026-12-23 13:06:00 +05:30 [openai/gpt-oss-120b] Groq call 22: 3503 tokens (2479 in, 87 out); this run 64604 tokens
+2026-12-23 13:06:00 +05:30 [openai/gpt-oss-120b] Groq limiter: 1 requests / 3503 tokens in the last minute; waiting 58.4s
+2026-12-23 13:07:00 +05:30 [openai/gpt-oss-120b] Groq call 23: 3503 tokens (2479 in, 17 out); this run 68107 tokens
+2026-12-23 13:07:00 +05:30 [openai/gpt-oss-120b] Groq limiter: 1 requests / 3503 tokens in the last minute; waiting 58.0s
+2026-12-23 13:08:00 +05:30 [openai/gpt-oss-120b] Groq call 24: 3503 tokens (2479 in, 938 out); this run 71610 tokens
+2026-12-23 13:08:00 +05:30 [openai/gpt-oss-120b] Diagnosis written by openai/gpt-oss-120b
+2026-12-23 13:08:00 +05:30 Bug 7: repair at 9edc22a48e4210d15982b33f26df0a447c1aa9b7
+2026-12-23 13:08:39 +05:30 Tirion exit 0
+2026-12-23 13:08:39 +05:30 Bug 7: verify at 9edc22a48e4210d15982b33f26df0a447c1aa9b7
+2026-12-23 13:09:26 +05:30 verify 9edc22a48e4210d15982b33f26df0a447c1aa9b7: 1562 passed
+2026-12-23 13:09:26 +05:30 Bug 7: commit at 9edc22a48e4210d15982b33f26df0a447c1aa9b7
+2026-12-23 13:09:27 +05:30 Bug 7: fixed at 7f7c378b403773dc367e4da084847a9d5fb90c4b
+2026-12-23 13:15:14 +05:30 idle 7f7c378b403773dc367e4da084847a9d5fb90c4b: 1562 passed
+2026-12-23 13:21:00 +05:30 idle 7f7c378b403773dc367e4da084847a9d5fb90c4b: 1562 passed
+2026-12-23 13:26:47 +05:30 idle 7f7c378b403773dc367e4da084847a9d5fb90c4b: 1562 passed
+2026-12-23 13:32:33 +05:30 idle 7f7c378b403773dc367e4da084847a9d5fb90c4b: 1562 passed
+2026-12-23 13:38:19 +05:30 idle 7f7c378b403773dc367e4da084847a9d5fb90c4b: 1562 passed
+2026-12-23 13:44:05 +05:30 idle 7f7c378b403773dc367e4da084847a9d5fb90c4b: 1562 passed
+2026-12-23 13:49:51 +05:30 idle 7f7c378b403773dc367e4da084847a9d5fb90c4b: 1562 passed
+2026-12-23 13:55:37 +05:30 idle 7f7c378b403773dc367e4da084847a9d5fb90c4b: 1562 passed
+2026-12-23 13:59:11 +05:30 Bug 8: landing at 7f7c378b403773dc367e4da084847a9d5fb90c4b
+2026-12-23 13:59:11 +05:30 Bug 8: detect at 8de91396eb33b82fdd4f16260799e438f87df5cf
+2026-12-23 14:00:05 +05:30 detect 8de91396eb33b82fdd4f16260799e438f87df5cf: exit 1: context › context defaults to empty object in init hooks
+2026-12-23 14:00:05 +05:30 Bug 8: diagnose at 8de91396eb33b82fdd4f16260799e438f87df5cf
+2026-12-23 14:00:05 +05:30 [openai/gpt-oss-120b] Groq call 25: 2144 tokens (2006 in, 57 out); this run 73754 tokens
+2026-12-23 14:00:05 +05:30 openai/gpt-oss-120b hit its daily limit; unavailable until 12/24/2026, 12:22:57 AM; Omega switches to qwen/qwen3.8-27b
+2026-12-23 14:00:08 +05:30 [qwen/qwen3.8-27b] Groq call 1: 3170 tokens (2556 in, 614 out); this run 3170 tokens
+2026-12-23 14:00:08 +05:30 [openai/gpt-oss-120b] Diagnosis written by qwen/qwen3.8-27b
+2026-12-23 14:00:08 +05:30 Bug 8: repair at 8de91396eb33b82fdd4f16260799e438f87df5cf
+2026-12-23 14:00:41 +05:30 Tirion exit 0
+2026-12-23 14:00:41 +05:30 Bug 8: verify at 8de91396eb33b82fdd4f16260799e438f87df5cf
+2026-12-23 14:01:28 +05:30 verify 8de91396eb33b82fdd4f16260799e438f87df5cf: 1562 passed
+2026-12-23 14:01:28 +05:30 Bug 8: commit at 8de91396eb33b82fdd4f16260799e438f87df5cf
+2026-12-23 14:01:29 +05:30 Bug 8: fixed at 091fe869f55f845a44ee9cba2c8e9b43957d7911
+2026-12-23 14:07:16 +05:30 idle 091fe869f55f845a44ee9cba2c8e9b43957d7911: 1562 passed
+2026-12-23 14:13:02 +05:30 idle 091fe869f55f845a44ee9cba2c8e9b43957d7911: 1562 passed
+2026-12-23 14:18:48 +05:30 idle 091fe869f55f845a44ee9cba2c8e9b43957d7911: 1562 passed
+2026-12-23 14:24:34 +05:30 idle 091fe869f55f845a44ee9cba2c8e9b43957d7911: 1562 passed
+2026-12-23 14:30:20 +05:30 idle 091fe869f55f845a44ee9cba2c8e9b43957d7911: 1562 passed
+2026-12-23 14:34:57 +05:30 final 091fe869f55f845a44ee9cba2c8e9b43957d7911: 1562 passed
+2026-12-23 14:36:11 +05:30 Report: C:\Users\ASUS\Desktop\nightshift\runs\overnight-run-20261223-073410\report.md

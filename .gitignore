@@ -13,6 +13,7 @@ runs/*/
 .env.*
 *.log
 !runs/proof/overnight-run-20261222-062606/*.log
+!runs/proof/overnight-run-20261223-073410/*.log
 
 # Agent tool state for this machine
 .tirion/

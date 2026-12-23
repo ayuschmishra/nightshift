@@ -154,6 +154,8 @@ For daytime revalidation only, `node seeds/validate.mjs` after building applies 
 one patch at a time, runs both full suites, checks distinct named failures and requires all
 1,562 tests green after each reversal. Do not run it alongside an overnight session.
 
+The full unattended run (7h 2m, 8 of 8 seeded bugs fixed, 0 restarts) is in [runs/proof/overnight-run-20261223-073410](runs/proof/overnight-run-20261223-073410/report.md). Its final SonarQube scan of ky failed the quality gate on one condition, new-code coverage (0%), because nightshift does not send ky's test coverage to SonarQube.
+
 ## Commands
 
 | Command | What it does |

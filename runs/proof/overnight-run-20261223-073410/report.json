@@ -1,0 +1,821 @@
+{
+  "id": "overnight-run-20261223-073410",
+  "target": "M:/ky",
+  "model": "groq:openai/gpt-oss-120b",
+  "rehearsal": false,
+  "start": 1797991450345,
+  "until": 1798016650345,
+  "restarts": 0,
+  "bugs": [
+    {
+      "seed": {
+        "sha": "854608078545442344a29a0714a50b978e6d77e9",
+        "message": "Fix UTF-8 decoding of JSON error responses",
+        "patch": "seeds/ky/8546080.patch",
+        "path": "source/core/Ky.ts",
+        "failing": [
+          "http-error › HTTPError#data decodes application/json as UTF-8 regardless of charset",
+          "http-error › HTTPError#data decodes application/problem+json as UTF-8 regardless of charset"
+        ],
+        "pass": 1562,
+        "fixedHash": "55b543457694aa0e72344cb3e8f06b3543c7610a4bc61f45f3530b997cf72f03",
+        "originalDiff": "diff --git a/source/core/Ky.ts b/source/core/Ky.ts\nindex 3389ef8..e7396ed 100644\n--- a/source/core/Ky.ts\n+++ b/source/core/Ky.ts\n@@ -875,7 +875,9 @@ export class Ky {\n \t\t\treturn undefined;\n \t\t}\n \n-\t\tconst decoder = createTextDecoder(response.headers.get('content-type') ?? '');\n+\t\tconst contentType = response.headers.get('content-type') ?? '';\n+\t\t// JSON uses UTF-8 regardless of the charset parameter (RFC 8259).\n+\t\tconst decoder = this.#isJsonContentType(contentType) ? new TextDecoder() : createTextDecoder(contentType);\n \t\tconst chunks: string[] = [];\n \t\tlet totalBytes = 0;",
+        "patchHash": "665a187f0641a422740198c9efa00d989a866a72c297fef26d54b71dac47a75e"
+      },
+      "due": 1797991450345,
+      "stage": "fixed",
+      "calls": 1,
+      "loops": 0,
+      "unchanged": 0,
+      "diff": "diff --git a/source/core/Ky.ts b/source/core/Ky.ts\nindex 182cf93..73b71b5 100644\n--- a/source/core/Ky.ts\n+++ b/source/core/Ky.ts\n@@ -181,7 +181,8 @@ const readResponseText = async (response: Response, milliseconds: number, signal\n \t}\n \n \tconst contentType = response.headers.get('content-type') ?? '';\n-\tconst decoder = createTextDecoder(contentType);\n+\t// JSON is always UTF-8 (RFC 8259), so a `charset` parameter on a JSON type is ignored.\n+\tconst decoder = isJsonContentType(contentType) ? new TextDecoder() : createTextDecoder(contentType);\n \tconst chunks: string[] = [];\n \tlet totalBytes = 0;",
+      "usage": {
+        "openai/gpt-oss-120b": {
+          "tokens": 8017,
+          "requests": 3
+        }
+      },
+      "resets": [],
+      "verdict": "different-but-passing",
+      "parent": "1feef4d0774c3704a5bf1e36f3c9f4e10367b72a",
+      "landing": "f6ca8dbfbdde375ff28257bd2a38d92eaeb36033",
+      "landed": 1797991494958,
+      "detected": 1797991539066,
+      "failure": {
+        "exitCode": 1,
+        "passed": false,
+        "files": [],
+        "output": "  ✘ [fail]: http-error › HTTPError#data decodes application/json as UTF-8 regardless of charset\n  ✘ [fail]: http-error › HTTPError#data decodes application/problem+json as UTF-8 regardless of charset\n2 failing test(s):\n\n## http-error › HTTPError#data decodes application/json as UTF-8 regardless of charset\n  test\\http-error.ts:440\n   440:     t.deepEqual(error?.data, body);\n  Difference (- actual, + expected):\n  -   error: 'cafÃ© æ—¥æœ¬èªž ðŸŒ',\n  +   error: 'café 日本語 🌍',\n   439:\n   441:   });\n    {\n    }\n› <anonymous> (test/http-error.ts:440:5)\n\n## http-error › HTTPError#data decodes application/problem+json as UTF-8 regardless of charset\n  test\\http-error.ts:440\n   440:     t.deepEqual(error?.data, body);\n  Difference (- actual, + expected):\n  -   error: 'cafÃ© æ—¥æœ¬èªž ðŸŒ',\n  +   error: 'café 日本語 🌍',\n   439:\n   441:   });\n    {\n    }\n› <anonymous> (test/http-error.ts:440:5)\n...[truncated]\ns)\r\n  ✔ retry › cancelling an unused attempt preserves the complete upload for retries (124ms)\r\n  ✔ retry › uses the normalized retry limit when cloning request bodies (195ms)\r\n  ✔ retry › unused upload branches are cancelled after retrying a HTTP error (124ms)\r\n  ✔ retry › a retry after a timeout resends the complete request body (124ms)\r\n  ✔ retry › allows beforeRetry hooks to raise the retry limit (207ms)\r\n  ✔ retry › only on defined status codes (252ms)\r\n  ✔ retry › not on POST (251ms)\r\n  ✔ retry › custom `afterStatusCodes` does not retry statuses missing from `statusCodes` (247ms)\r\n  ✔ retry › retry - numeric `retry: 0` in per-request options disables retries over object defaults (239ms)\r\n  ✔ retry › retry - extending an object `retry` with a number keeps `shouldRetry` (239ms)\r\n  ✔ retry › retry - `replaceOption` with a number replaces the whole object (238ms)\r\n  ✔ retry › doesn't retry on 413 with empty statusCodes and methods (235ms)\r\n  ✔ retry › doesn't retry on 413 with empty methods (234ms)\r\n  ✔ retry › doesn't retry when retry.limit is set to 0 (229ms)\r\n  ✔ retry › shouldRetry: returns false - prevents retry (218ms)\r\n  ✔ retry › shouldRetry: error propagates if shouldRetry throws (213ms)\r\n  ✔ retry › shouldRetry: receives proper Error instance even for HTTPError (209ms)\r\n  ✔ retry › shouldRetry: error propagates if shouldRetry returns rejected Promise (207ms)\r\n  ✔ retry › body read errors that are not network errors are thrown unchanged (201ms)\r\n  ✔ retry › retry - numeric shorthand over an object does not rewrite nested user data with a `retry` key (247ms)\r\n  ✔ retry › retry - shorthand expansion does not rewrite nested user data with a `retry` key (247ms)\r\n  ✔ retry › totalTimeout can be overridden via extend() (210ms)\r\n  ✔ retry › totalTimeout expires mid-delay between retries (211ms)\r\n  ✔ retry › streaming body POST succeeds when retry.limit is 0 (241ms)\r\n  ✔ retry › native body methods on the returned response are not wrapped (215ms)\r\n  ✔ retry › body read NetworkError runs beforeError hooks and is not retried (217ms)\r\n  ✔ retry › retry - numeric `retry` in per-request options keeps object defaults (275ms)\r\n  ✔ retry › doesn't retry on 413 without Retry-After header (285ms)\r\n  ✔ retry › retry - extending an object `retry` with a number keeps custom status codes (277ms)\r\n  ✔ retry › QUERY retries by default (296ms)\r\n  ✔ retry › totalTimeout can be disabled via extend() (235ms)\r\n  ✔ retry › retry - extending an object `retry` with a number keeps the other options (285ms)\r\n  ✔ retry › undefined resets an inherited retry delay without changing the parent (304ms)\r\n  ✔ retry › totalTimeout bounds hanging HTTPError body reads when timeout is disabled (261ms)\r\n  ✔ retry › totalTimeout bounds hanging HTTPError body reads when timeout is larger (261ms)\r\n  ✔ retry › totalTimeout bounds hanging HTTPError parseJson when timeout is disabled (262ms)\r\n  ✔ retry › totalTimeout with timeout: false - per-attempt disabled, total enabled (356ms)\r\n  ✔ retry › NetworkError wraps a connection dropped while reading the body through shortcuts (354ms)\r\n  ✔ retry › jitter works with custom delay function (394ms)\r\n  ✔ retry › a body failing after the body read timed out does not run beforeError hooks again (443ms)\r\n  ✔ retry › totalTimeout bounds a never-ending shouldRetry callback (513ms)\r\n  ✔ retry › totalTimeout takes precedence over retry limit (514ms)\r\n  ✔ retry › shouldRetry: returns true cannot exceed totalTimeout budget (514ms)\r\n  ✔ retry › totalTimeout with timeout: false - exceeds total budget (501ms)\r\n  ✔ retry › totalTimeout smaller than timeout - effective timeout is capped (500ms)\r\n  ✔ retry › totalTimeout works with ky.create() (502ms)\r\n  ✔ retry › timeout: false does not throw TimeoutError during retries (529ms)\r\n  ✔ retry › shouldRetry: combines with default status code logic when returning undefined (519ms)\r\n  ✔ retry › streaming body POST retries and succeeds when retry.limit is above 0 (545ms)\r\n  ✔ retry › retryOnTimeout: false (default) - does not retry on timeout (613ms)\r\n  ✔ retry › shouldRetry: precedence over retryOnTimeout (606ms)\r\n  ✔ retry › totalTimeout does not bound a beforeError hook (651ms)\r\n  ✔ retry › extending with retry undefined resets an inherited number (1s)\r\n  ✔ retry › extending with retry undefined resets an inherited object (1s)\r\n  ✔ retry › Retry-After delay is bounded by totalTimeout budget (1.1s)\r\n  ✔ retry › status code 500 (1.1s)\r\n  ✔ retry › retry options ignore undefined overrides and keep defaults (1.1s)\r\n  ✔ retry › shouldRetry: returns undefined - uses default retry logic (1.1s)\r\n  ✔ retry › shouldRetry: receives correct state object (1.1s)\r\n  ✔ retry › shouldRetry: custom business logic with HTTPError (1.1s)\r\n  ✔ retry › retryOnTimeout: each retry gets the full per-attempt timeout (1.1s)\r\n  ✔ retry › shouldRetry: works with synchronous function (1.1s)\r\n  ✔ retry › shouldRetry: non-boolean return values fall through to default logic (1.1s)\r\n  ✔ retry › shouldRetry: retryCount starts at 1 for first retry (1.1s)\r\n  ✔ retry › shouldRetry: handles Promise return value correctly (1.1s)\r\n  ✔ retry › network error (1.1s)\r\n  ✔ retry › respect retry methods (1.2s)\r\n  ✔ retry › jitter: custom function applies custom jitter (1.3s)\r\n  ✔ retry › a TimeoutError names the request that was actually sent (2s)\r\n  ✔ retry › RateLimit-Reset delay seconds are respected like Retry-After (2.2s)\r\n  ✔ retry › jitter is not applied when Retry-After header is present (2.2s)\r\n  ✔ retry › respect number of retries (2.3s)\r\n  ✔ retry › retry - extending a numeric `retry` with an object keeps the limit (2.3s)\r\n  ✔ retry › does retry on 408 with methods provided as array (2.3s)\r\n  ✔ retry › does retry on 408 with methods provided as uppercase array (2.3s)\r\n  ✔ retry › does retry on 408 with statusCodes provided as array (2.3s)\r\n  ✔ retry › each retry gets the full per-attempt timeout (not a shared budget) (3.2s)\r\n  ✔ retry › respect 413 Retry-After (4.2s)\r\n  ✔ retry › respect custom `afterStatusCodes` (500) with Retry-After header (4.2s)\r\n  ✔ retry › shouldRetry: works with TimeoutError (4.2s)\r\n  ✔ retry › retry - can provide retry as number (4.7s)\r\n  ✔ retry › respect 413 Retry-After with HTTP date (6s)\r\n  ─\r\n\r\n  http-error › HTTPError#data decodes application/json as UTF-8 regardless of charset\r\n\r\n  test\\http-error.ts:440\r\n\r\n   439:                                    \n   440:     t.deepEqual(error?.data, body);\n   441:   });                              \r\n\r\n  Difference (- actual, + expected):\n\n    {\n  -   error: 'cafÃ© æ—¥æœ¬èªž ðŸŒ',\n  +   error: 'café 日本語 🌍',\n    }\r\n\r\n  › <anonymous> (test/http-error.ts:440:5)\r\n\r\n\r\n\r\n  http-error › HTTPError#data decodes application/problem+json as UTF-8 regardless of charset\r\n\r\n  test\\http-error.ts:440\r\n\r\n   439:                                    \n   440:     t.deepEqual(error?.data, body);\n   441:   });                              \r\n\r\n  Difference (- actual, + expected):\n\n    {\n  -   error: 'cafÃ© æ—¥æœ¬èªž ðŸŒ',\n  +   error: 'café 日本語 🌍',\n    }\r\n\r\n  › <anonymous> (test/http-error.ts:440:5)\r\n\r\n  ─\r\n\r\n  2 tests failed\r\n"
+      },
+      "diagnosis": {
+        "analysis": "**Why the tests are failing**\n\nThe two failing tests are:\n\n```ts\nHTTPError#data decodes application/json as UTF-8 regardless of charset\nHTTPError#data decodes application/problem+json as UTF-8 regardless of charset\n```\n\nThe test builds a response whose body is UTF‑8 JSON:\n\n```ts\nconst body = {error: 'café 日本語 🌍'};\nnew Response(JSON.stringify(body), {\n    status: 400,\n    headers: {'content-type': `${contentType}; charset=iso-8859-1`}\n});\n```\n\nThe expectation (`t.deepEqual(error?.data, body)`) is that **the library must ignore the `charset=iso‑8859‑1` parameter for any JSON‑type `Content‑Type` and always decode the payload as UTF‑8**.  \n\nWhat actually happens is:\n\n```\nerror: 'cafÃ© æ—¥æœ¬èªž ðŸŒ'\n```\n\nThe bytes that represent the UTF‑8 string `café 日本語 🌍` are being interpreted as ISO‑8859‑1, producing the classic “mojibake”. In other words, the library *does* honour the charset parameter and creates a `TextDecoder('iso-8859-1')`.  \n\nThe code that makes this decision lives in **`source/core/Ky.ts`** at the `createTextDecoder` function (line ≈ 121):\n\n```ts\nconst createTextDecoder = (contentType: string): TextDecoder => {\n    const match = /;\\s*charset\\s*=\\s*(?:\"([^\"]+)\"|([^;,\\s]+))/i.exec(contentType);\n    const charset = match?.[1] ?? match?.[2];\n    if (charset) {\n        try {\n            return new TextDecoder(charset);\n        } catch {}\n    }\n\n    return new TextDecoder();\n};\n```\n\nBecause a charset is found (`iso-8859-1`), the function returns a decoder for that charset, which is exactly why the JSON payload is decoded incorrectly.\n\n**Root cause**\n\n* The library treats JSON the same as any other mime type when it comes to charset handling.\n* The HTTP spec (and the behavior expected by the tests) says that *JSON is always UTF‑8* (RFC 8259 § 8.1) and any `charset` parameter must be ignored.  \n* By honoring the `charset` header, `createTextDecoder` produces the wrong Unicode string for JSON error bodies.\n\n**Where the bug manifests**\n\n* `createTextDecoder` → called from `readResponseText` (not shown here) → used when constructing `HTTPError.data` in the `#getResponseData` / `#parseJson` flow (around line 641‑660).\n\n**Minimal fix**\n\n1. Detect JSON‑type content‑types (`application/json`, `application/problem+json`, `application/*+json`, etc.) before respecting the charset.  \n2. For those types always return a",
+        "model": "openai/gpt-oss-120b"
+      },
+      "previous": "",
+      "transientStreak": 0,
+      "repaired": 1797991688957,
+      "verified": 1797991733238,
+      "fix": "4e9efc6c0382870b70d7ba97fa0924d57cd22fea"
+    },
+    {
+      "seed": {
+        "sha": "99644d0169138eb0c42718f06862061288f05a96",
+        "message": "Fix progress callbacks for empty request and response bodies (#881)",
+        "patch": "seeds/ky/99644d0.patch",
+        "path": "source/utils/body.ts",
+        "failing": [
+          "stream › empty response body completes download progress",
+          "stream › empty request body completes upload progress"
+        ],
+        "pass": 1562,
+        "fixedHash": "f8352d2623a334f6d53a7c5df5bc105ce936b394e78e0102f1f7d3ddd7a770e8",
+        "originalDiff": "diff --git a/source/utils/body.ts b/source/utils/body.ts\nindex c3ba19c..b83d9a7 100644\n--- a/source/utils/body.ts\n+++ b/source/utils/body.ts\n@@ -68,10 +68,9 @@ const withProgress = (stream: ReadableStream<Uint8Array>, totalBytes: number, on\n \t\t\tpreviousChunk = currentChunk;\n \t\t},\n \t\tflush() {\n-\t\t\tif (previousChunk) {\n-\t\t\t\ttransferredBytes += previousChunk.byteLength;\n-\t\t\t\tonProgress?.({percent: 1, totalBytes: Math.max(totalBytes, transferredBytes), transferredBytes}, previousChunk);\n-\t\t\t}\n+\t\t\tconst finalChunk = previousChunk ?? new Uint8Array();\n+\t\t\ttransferredBytes += finalChunk.byteLength;\n+\t\t\tonProgress?.({percent: 1, totalBytes: Math.max(totalBytes, transferredBytes), transferredBytes}, finalChunk);\n \t\t},\n \t}));\n };",
+        "patchHash": "0087c7c787c0384f96f91ee0ac8156d8ac697681a87be43b5426826170603eb5"
+      },
+      "due": 1797994750345,
+      "stage": "fixed",
+      "calls": 1,
+      "loops": 0,
+      "unchanged": 0,
+      "diff": "diff --git a/source/utils/body.ts b/source/utils/body.ts\nindex 2f3e1d2..3c4ee19 100644\n--- a/source/utils/body.ts\n+++ b/source/utils/body.ts\n@@ -107,8 +107,9 @@ const withProgress = (stream: ReadableStream<Uint8Array>, totalBytes: number, on\n \t\tflush() {\n \t\t\tif (previousChunk) {\n \t\t\t\ttransferredBytes += previousChunk.byteLength;\n-\t\t\t\tonProgress?.({percent: 1, totalBytes: transferredBytes, transferredBytes}, previousChunk);\n \t\t\t}\n+\n+\t\t\tonProgress?.({percent: 1, totalBytes: transferredBytes, transferredBytes}, previousChunk ?? new Uint8Array());\n \t\t},\n \t}));\n };",
+      "usage": {
+        "openai/gpt-oss-120b": {
+          "tokens": 9323,
+          "requests": 3
+        }
+      },
+      "resets": [],
+      "verdict": "different-but-passing",
+      "parent": "4e9efc6c0382870b70d7ba97fa0924d57cd22fea",
+      "landing": "7cfd9b65f41fe834c266faadcc252c3381a48c41",
+      "landed": 1797994751787,
+      "detected": 1797994800096,
+      "failure": {
+        "exitCode": 1,
+        "passed": false,
+        "files": [],
+        "output": "  ✘ [fail]: stream › empty response body completes download progress\n  ✘ [fail]: stream › empty request body completes upload progress\n2 failing test(s):\n\n## stream › empty response body completes download progress\n  Difference (- actual, + expected):\n  +   {\n  +     chunk: Uint8Array [],\n  +     progress: {\n  +       percent: 1,\n  +       totalBytes: 0,\n  +       transferredBytes: 0,\n  +     },\n  +   },\n  test\\stream.ts:629\n   628:   t.is(responseText, '');\n   629:   t.deepEqual(progressEvents, [{\n   630:     progress: {percent: 1, totalBytes: 0, transferredBytes: 0},\n    [\n    ]\n› <anonymous> (test/stream.ts:629:4)\n\n## stream › empty request body completes upload progress\n  Difference (- actual, + expected):\n  +   {\n  +     chunk: Uint8Array [],\n  +     progress: {\n  +       percent: 1,\n  +       totalBytes: 0,\n  +       transferredBytes: 0,\n  +     },\n  +   },\n  test\\stream.ts:42\n   41:   t.is(response.body, '');\n   42:   t.deepEqual(progressEvents, [{\n   43:     progress: {percent: 1, totalBytes: 0, transferredBytes: 0},\n    [\n    ]\n› <anonymous> (test/stream.ts:42:4)\n...[truncated]\neen retries (212ms)\r\n  ✔ retry › totalTimeout bounds hanging HTTPError body reads when timeout is disabled (252ms)\r\n  ✔ retry › totalTimeout bounds hanging HTTPError body reads when timeout is larger (252ms)\r\n  ✔ retry › totalTimeout bounds hanging HTTPError parseJson when timeout is disabled (252ms)\r\n  ✔ retry › only on defined status codes (333ms)\r\n  ✔ retry › not on POST (332ms)\r\n  ✔ retry › custom `afterStatusCodes` does not retry statuses missing from `statusCodes` (328ms)\r\n  ✔ retry › retry - numeric `retry: 0` in per-request options disables retries over object defaults (319ms)\r\n  ✔ retry › retry - extending an object `retry` with a number keeps `shouldRetry` (317ms)\r\n  ✔ retry › retry - `replaceOption` with a number replaces the whole object (317ms)\r\n  ✔ retry › doesn't retry on 413 with empty statusCodes and methods (312ms)\r\n  ✔ retry › doesn't retry on 413 with empty methods (308ms)\r\n  ✔ retry › doesn't retry when retry.limit is set to 0 (304ms)\r\n  ✔ retry › shouldRetry: returns false - prevents retry (286ms)\r\n  ✔ retry › shouldRetry: error propagates if shouldRetry throws (285ms)\r\n  ✔ retry › shouldRetry: receives proper Error instance even for HTTPError (282ms)\r\n  ✔ retry › shouldRetry: error propagates if shouldRetry returns rejected Promise (280ms)\r\n  ✔ retry › body read errors that are not network errors are thrown unchanged (269ms)\r\n  ✔ retry › retry - shorthand expansion does not rewrite nested user data with a `retry` key (328ms)\r\n  ✔ retry › retry - numeric shorthand over an object does not rewrite nested user data with a `retry` key (329ms)\r\n  ✔ retry › streaming body POST succeeds when retry.limit is 0 (315ms)\r\n  ✔ retry › totalTimeout can be disabled via extend() (281ms)\r\n  ✔ retry › totalTimeout can be overridden via extend() (282ms)\r\n  ✔ retry › body read NetworkError runs beforeError hooks and is not retried (288ms)\r\n  ✔ retry › native body methods on the returned response are not wrapped (286ms)\r\n  ✔ retry › retry - numeric `retry` in per-request options keeps object defaults (360ms)\r\n  ✔ retry › doesn't retry on 413 without Retry-After header (376ms)\r\n  ✔ retry › retry - extending an object `retry` with a number keeps custom status codes (365ms)\r\n  ✔ retry › QUERY retries by default (386ms)\r\n  ✔ retry › retry - extending an object `retry` with a number keeps the other options (373ms)\r\n  ✔ retry › undefined resets an inherited retry delay without changing the parent (396ms)\r\n  ✔ retry › totalTimeout with timeout: false - per-attempt disabled, total enabled (373ms)\r\n  ✔ retry › NetworkError wraps a connection dropped while reading the body through shortcuts (427ms)\r\n  ✔ retry › jitter works with custom delay function (457ms)\r\n  ✔ retry › a body failing after the body read timed out does not run beforeError hooks again (468ms)\r\n  ✔ retry › totalTimeout takes precedence over retry limit (511ms)\r\n  ✔ retry › shouldRetry: returns true cannot exceed totalTimeout budget (511ms)\r\n  ✔ retry › totalTimeout bounds a never-ending shouldRetry callback (511ms)\r\n  ✔ retry › totalTimeout with timeout: false - exceeds total budget (509ms)\r\n  ✔ retry › totalTimeout smaller than timeout - effective timeout is capped (508ms)\r\n  ✔ retry › totalTimeout works with ky.create() (508ms)\r\n  ✔ retry › timeout: false does not throw TimeoutError during retries (601ms)\r\n  ✔ retry › shouldRetry: combines with default status code logic when returning undefined (595ms)\r\n  ✔ retry › streaming body POST retries and succeeds when retry.limit is above 0 (626ms)\r\n  ✔ retry › retryOnTimeout: false (default) - does not retry on timeout (655ms)\r\n  ✔ retry › shouldRetry: precedence over retryOnTimeout (647ms)\r\n  ✔ retry › totalTimeout does not bound a beforeError hook (675ms)\r\n  ✔ retry › extending with retry undefined resets an inherited number (1s)\r\n  ✔ retry › extending with retry undefined resets an inherited object (1s)\r\n  ✔ retry › Retry-After delay is bounded by totalTimeout budget (1.1s)\r\n  ✔ retry › retryOnTimeout: each retry gets the full per-attempt timeout (1.1s)\r\n  ✔ retry › status code 500 (1.2s)\r\n  ✔ retry › retry options ignore undefined overrides and keep defaults (1.2s)\r\n  ✔ retry › shouldRetry: returns undefined - uses default retry logic (1.2s)\r\n  ✔ retry › shouldRetry: receives correct state object (1.2s)\r\n  ✔ retry › shouldRetry: custom business logic with HTTPError (1.2s)\r\n  ✔ retry › shouldRetry: works with synchronous function (1.2s)\r\n  ✔ retry › shouldRetry: non-boolean return values fall through to default logic (1.2s)\r\n  ✔ retry › shouldRetry: retryCount starts at 1 for first retry (1.2s)\r\n  ✔ retry › shouldRetry: handles Promise return value correctly (1.2s)\r\n  ✔ retry › network error (1.2s)\r\n  ✔ retry › respect retry methods (1.2s)\r\n  ✔ retry › jitter: custom function applies custom jitter (1.3s)\r\n  ✔ retry › a TimeoutError names the request that was actually sent (2s)\r\n  ✔ retry › RateLimit-Reset delay seconds are respected like Retry-After (2.3s)\r\n  ✔ retry › jitter is not applied when Retry-After header is present (2.3s)\r\n  ✔ retry › respect number of retries (2.4s)\r\n  ✔ retry › retry - extending a numeric `retry` with an object keeps the limit (2.4s)\r\n  ✔ retry › does retry on 408 with methods provided as array (2.4s)\r\n  ✔ retry › does retry on 408 with methods provided as uppercase array (2.4s)\r\n  ✔ retry › does retry on 408 with statusCodes provided as array (2.4s)\r\n  ✔ retry › each retry gets the full per-attempt timeout (not a shared budget) (3.2s)\r\n  ✔ retry › shouldRetry: works with TimeoutError (4.2s)\r\n  ✔ retry › respect 413 Retry-After (4.3s)\r\n  ✔ retry › respect custom `afterStatusCodes` (500) with Retry-After header (4.3s)\r\n  ✔ retry › retry - can provide retry as number (4.8s)\r\n  ✔ retry › respect 413 Retry-After with HTTP date (5.5s)\r\n  ─\r\n\r\n  stream › empty response body completes download progress\r\n\r\n  test\\stream.ts:629\r\n\r\n   628:   t.is(responseText, '');                                      \n   629:   t.deepEqual(progressEvents, [{                               \n   630:     progress: {percent: 1, totalBytes: 0, transferredBytes: 0},\r\n\r\n  Difference (- actual, + expected):\n\n    [\n  +   {\n  +     chunk: Uint8Array [],\n  +     progress: {\n  +       percent: 1,\n  +       totalBytes: 0,\n  +       transferredBytes: 0,\n  +     },\n  +   },\n    ]\r\n\r\n  › <anonymous> (test/stream.ts:629:4)\r\n\r\n\r\n\r\n  stream › empty request body completes upload progress\r\n\r\n  test\\stream.ts:42\r\n\r\n   41:   t.is(response.body, '');                                     \n   42:   t.deepEqual(progressEvents, [{                               \n   43:     progress: {percent: 1, totalBytes: 0, transferredBytes: 0},\r\n\r\n  Difference (- actual, + expected):\n\n    [\n  +   {\n  +     chunk: Uint8Array [],\n  +     progress: {\n  +       percent: 1,\n  +       totalBytes: 0,\n  +       transferredBytes: 0,\n  +     },\n  +   },\n    ]\r\n\r\n  › <anonymous> (test/stream.ts:42:4)\r\n\r\n  ─\r\n\r\n  2 tests failed\r\n"
+      },
+      "diagnosis": {
+        "analysis": "**Why the tests fail**\n\nBoth tests check that a progress event is emitted **even when the request/response body is empty**.  \nThe expected event is\n\n```ts\n{\n    progress: {percent: 1, totalBytes: 0, transferredBytes: 0},\n    chunk: new Uint8Array()\n}\n```\n\nThe implementation that drives the progress callbacks is the `withProgress` helper in **`source/utils/body.ts`** (lines 81‑113).  \n\n```ts\nconst withProgress = (stream, totalBytes, onProgress) => {\n    let previousChunk: Uint8Array | undefined;\n    let transferredBytes = 0;\n\n    return stream.pipeThrough(new TransformStream({\n        transform(currentChunk, controller) {\n            controller.enqueue(currentChunk);\n\n            if (previousChunk) {\n                // …emit progress using previousChunk\n            }\n            previousChunk = currentChunk;\n        },\n        flush() {\n            if (previousChunk) {\n                transferredBytes += previousChunk.byteLength;\n                onProgress?.({percent: 1, totalBytes: transferredBytes, transferredBytes},\n                             previousChunk);\n            }\n        },\n    }));\n};\n```\n\n* The callback is only called **after a previous chunk exists** (`if (previousChunk)`).\n* When the body is empty the stream never yields a chunk, therefore `previousChunk` stays `undefined`.\n* The `flush` handler also guards with `if (previousChunk)`, so it never runs for an empty stream.\n* Consequently **no progress event is emitted**, and the test diff shows an empty array (`[]`) instead of the expected object.\n\nThe same logic is used for upload streams (`streamRequest`), so the upload‑progress test fails for the same reason.\n\n---\n\n### Minimal fix\n\nEmit a final progress event in `flush` **even when no chunk has been seen**.  \nThe event must contain an empty `Uint8Array` as the `chunk` and report `percent: 1`, `totalBytes: 0`, `transferredBytes: 0` when the total size is unknown (i.e. `totalBytes === 0`).\n\n```ts\n// source",
+        "model": "openai/gpt-oss-120b"
+      },
+      "previous": "",
+      "transientStreak": 0,
+      "repaired": 1797994958377,
+      "verified": 1797995005358,
+      "fix": "3e7450c12e15ebcb396bbefc468d0690afa0f1e5"
+    },
+    {
+      "seed": {
+        "sha": "8cf26e0e78d7a734f5e2846bdd65b66a936c13b3",
+        "message": "Fix stale array entries when merging JSON objects",
+        "patch": "seeds/ky/8cf26e0.patch",
+        "path": "source/utils/merge.ts",
+        "failing": [
+          "main › json merging replaces arrays with objects",
+          "main › json merging replaces arrays with objects in nested properties"
+        ],
+        "pass": 1562,
+        "fixedHash": "69fe0ab320bd9713793e016179ec5efee2de7a32f29a5f783bcf096c1e0670eb",
+        "originalDiff": "diff --git a/source/utils/merge.ts b/source/utils/merge.ts\nindex 291bbbc..87af0bc 100644\n--- a/source/utils/merge.ts\n+++ b/source/utils/merge.ts\n@@ -347,7 +347,7 @@ const deepMergeInternal = <T>(isRoot: boolean, ...sources: Array<Partial<T> | un\n \t\t\t\t\t}\n \t\t\t\t}\n \n-\t\t\t\tif (!isReplace && isMergeable(returnValue[key]) && isMergeable(value)) {\n+\t\t\t\tif (!isReplace && isMergeable(returnValue[key]) && isMergeable(value) && Array.isArray(returnValue[key]) === Array.isArray(value)) {\n \t\t\t\t\tvalue = deepMergeInternal<unknown>(false, returnValue[key], value);\n \t\t\t\t}",
+        "patchHash": "45496804dd515c270d156e6c460852c428ef08cfc36a9be21649126f8e439ae6"
+      },
+      "due": 1797998050345,
+      "stage": "fixed",
+      "calls": 1,
+      "loops": 0,
+      "unchanged": 0,
+      "diff": "diff --git a/source/utils/merge.ts b/source/utils/merge.ts\nindex 342e82b..9289ea4 100644\n--- a/source/utils/merge.ts\n+++ b/source/utils/merge.ts\n@@ -358,6 +358,10 @@ const deepMergeInternal = <T>(isRoot: boolean, ...sources: Array<Partial<T> | un\n \n \t\t\treturnValue = [...returnValue, ...source];\n \t\t} else if (isObject(source)) {\n+\t\t\tif (Array.isArray(returnValue)) {\n+\t\t\t\treturnValue = {};\n+\t\t\t}\n+\n \t\t\tconst entries = isRoot ? getRootOptionEntries(source as Partial<Options>) : Object.entries(source);\n \t\t\tfor (let [key, value] of entries) {\n \t\t\t\tconst replaceState = getReplaceState(value);",
+      "usage": {
+        "openai/gpt-oss-120b": {
+          "tokens": 7751,
+          "requests": 3
+        }
+      },
+      "resets": [],
+      "verdict": "different-but-passing",
+      "parent": "3e7450c12e15ebcb396bbefc468d0690afa0f1e5",
+      "landing": "60b9abeecb38aa6c306eebf4890476d752c8f921",
+      "landed": 1797998051254,
+      "detected": 1797998095078,
+      "failure": {
+        "exitCode": 1,
+        "passed": false,
+        "files": [],
+        "output": "  ✘ [fail]: main › json merging replaces arrays with objects\n  ✘ [fail]: main › json merging replaces arrays with objects in nested properties\n2 failing test(s):\n\n## main › json merging replaces arrays with objects\n  Difference (- actual, + expected):\n  -   0: 'old',\n  test\\main.ts:2619\n   2618:\n   2619:       t.deepEqual(result, nested ? {payload: replacement, preserved: t…\n   2620:     });\n    {\n      value: 'new',\n    }\n› <anonymous> (test/main.ts:2619:6)\n\n## main › json merging replaces arrays with objects in nested properties\n  Difference (- actual, + expected):\n  -     0: 'old',\n  test\\main.ts:2619\n   2618:\n   2619:       t.deepEqual(result, nested ? {payload: replacement, preserved: t…\n   2620:     });\n    {\n      payload: {\n        value: 'new',\n      },\n      preserved: true,\n    }\n› <anonymous> (test/main.ts:2619:6)\n...[truncated]\ns (131ms)\r\n  ✔ retry › uses the normalized retry limit when cloning request bodies (197ms)\r\n  ✔ retry › unused upload branches are cancelled after retrying a HTTP error (131ms)\r\n  ✔ retry › a retry after a timeout resends the complete request body (130ms)\r\n  ✔ retry › allows beforeRetry hooks to raise the retry limit (210ms)\r\n  ✔ retry › only on defined status codes (254ms)\r\n  ✔ retry › not on POST (254ms)\r\n  ✔ retry › custom `afterStatusCodes` does not retry statuses missing from `statusCodes` (250ms)\r\n  ✔ retry › retry - numeric `retry: 0` in per-request options disables retries over object defaults (243ms)\r\n  ✔ retry › retry - extending an object `retry` with a number keeps `shouldRetry` (241ms)\r\n  ✔ retry › retry - `replaceOption` with a number replaces the whole object (242ms)\r\n  ✔ retry › doesn't retry on 413 with empty statusCodes and methods (238ms)\r\n  ✔ retry › doesn't retry on 413 with empty methods (238ms)\r\n  ✔ retry › doesn't retry when retry.limit is set to 0 (231ms)\r\n  ✔ retry › shouldRetry: returns false - prevents retry (217ms)\r\n  ✔ retry › shouldRetry: error propagates if shouldRetry throws (216ms)\r\n  ✔ retry › shouldRetry: receives proper Error instance even for HTTPError (212ms)\r\n  ✔ retry › shouldRetry: error propagates if shouldRetry returns rejected Promise (210ms)\r\n  ✔ retry › body read errors that are not network errors are thrown unchanged (200ms)\r\n  ✔ retry › retry - numeric shorthand over an object does not rewrite nested user data with a `retry` key (250ms)\r\n  ✔ retry › streaming body POST succeeds when retry.limit is 0 (239ms)\r\n  ✔ retry › retry - shorthand expansion does not rewrite nested user data with a `retry` key (251ms)\r\n  ✔ retry › totalTimeout can be overridden via extend() (211ms)\r\n  ✔ retry › totalTimeout expires mid-delay between retries (212ms)\r\n  ✔ retry › native body methods on the returned response are not wrapped (215ms)\r\n  ✔ retry › body read NetworkError runs beforeError hooks and is not retried (217ms)\r\n  ✔ retry › retry - numeric `retry` in per-request options keeps object defaults (276ms)\r\n  ✔ retry › doesn't retry on 413 without Retry-After header (289ms)\r\n  ✔ retry › retry - extending an object `retry` with a number keeps custom status codes (280ms)\r\n  ✔ retry › QUERY retries by default (298ms)\r\n  ✔ retry › retry - extending an object `retry` with a number keeps the other options (286ms)\r\n  ✔ retry › undefined resets an inherited retry delay without changing the parent (307ms)\r\n  ✔ retry › totalTimeout can be disabled via extend() (236ms)\r\n  ✔ retry › totalTimeout bounds hanging HTTPError body reads when timeout is disabled (260ms)\r\n  ✔ retry › totalTimeout bounds hanging HTTPError body reads when timeout is larger (260ms)\r\n  ✔ retry › totalTimeout bounds hanging HTTPError parseJson when timeout is disabled (259ms)\r\n  ✔ retry › totalTimeout with timeout: false - per-attempt disabled, total enabled (359ms)\r\n  ✔ retry › NetworkError wraps a connection dropped while reading the body through shortcuts (354ms)\r\n  ✔ retry › jitter works with custom delay function (396ms)\r\n  ✔ retry › a body failing after the body read timed out does not run beforeError hooks again (442ms)\r\n  ✔ retry › totalTimeout bounds a never-ending shouldRetry callback (513ms)\r\n  ✔ retry › totalTimeout takes precedence over retry limit (514ms)\r\n  ✔ retry › shouldRetry: returns true cannot exceed totalTimeout budget (514ms)\r\n  ✔ retry › totalTimeout with timeout: false - exceeds total budget (502ms)\r\n  ✔ retry › totalTimeout smaller than timeout - effective timeout is capped (500ms)\r\n  ✔ retry › totalTimeout works with ky.create() (500ms)\r\n  ✔ retry › timeout: false does not throw TimeoutError during retries (527ms)\r\n  ✔ retry › shouldRetry: combines with default status code logic when returning undefined (520ms)\r\n  ✔ retry › streaming body POST retries and succeeds when retry.limit is above 0 (547ms)\r\n  ✔ retry › retryOnTimeout: false (default) - does not retry on timeout (625ms)\r\n  ✔ retry › shouldRetry: precedence over retryOnTimeout (618ms)\r\n  ✔ retry › totalTimeout does not bound a beforeError hook (652ms)\r\n  ✔ retry › extending with retry undefined resets an inherited number (1s)\r\n  ✔ retry › extending with retry undefined resets an inherited object (1s)\r\n  ✔ retry › Retry-After delay is bounded by totalTimeout budget (1.1s)\r\n  ✔ retry › status code 500 (1.1s)\r\n  ✔ retry › retry options ignore undefined overrides and keep defaults (1.1s)\r\n  ✔ retry › shouldRetry: returns undefined - uses default retry logic (1.1s)\r\n  ✔ retry › shouldRetry: receives correct state object (1.1s)\r\n  ✔ retry › shouldRetry: custom business logic with HTTPError (1.1s)\r\n  ✔ retry › shouldRetry: works with synchronous function (1.1s)\r\n  ✔ retry › shouldRetry: non-boolean return values fall through to default logic (1.1s)\r\n  ✔ retry › shouldRetry: retryCount starts at 1 for first retry (1.1s)\r\n  ✔ retry › shouldRetry: handles Promise return value correctly (1.1s)\r\n  ✔ retry › network error (1.1s)\r\n  ✔ retry › retryOnTimeout: each retry gets the full per-attempt timeout (1.1s)\r\n  ✔ retry › respect retry methods (1.2s)\r\n  ✔ retry › jitter: custom function applies custom jitter (1.3s)\r\n  ✔ retry › a TimeoutError names the request that was actually sent (2s)\r\n  ✔ retry › RateLimit-Reset delay seconds are respected like Retry-After (2.2s)\r\n  ✔ retry › jitter is not applied when Retry-After header is present (2.2s)\r\n  ✔ retry › respect number of retries (2.3s)\r\n  ✔ retry › retry - extending a numeric `retry` with an object keeps the limit (2.3s)\r\n  ✔ retry › does retry on 408 with methods provided as array (2.3s)\r\n  ✔ retry › does retry on 408 with methods provided as uppercase array (2.3s)\r\n  ✔ retry › does retry on 408 with statusCodes provided as array (2.3s)\r\n  ✔ retry › each retry gets the full per-attempt timeout (not a shared budget) (3.2s)\r\n  ✔ retry › respect 413 Retry-After (4.2s)\r\n  ✔ retry › respect custom `afterStatusCodes` (500) with Retry-After header (4.2s)\r\n  ✔ retry › shouldRetry: works with TimeoutError (4.2s)\r\n  ✔ retry › retry - can provide retry as number (4.7s)\r\n  ✔ retry › respect 413 Retry-After with HTTP date (5.7s)\r\n  ─\r\n\r\n  main › json merging replaces arrays with objects\r\n\r\n  test\\main.ts:2619\r\n\r\n   2618:                                                                        \n   2619:       t.deepEqual(result, nested ? {payload: replacement, preserved: t…\n   2620:     });                                                                \r\n\r\n  Difference (- actual, + expected):\n\n    {\n  -   0: 'old',\n      value: 'new',\n    }\r\n\r\n  › <anonymous> (test/main.ts:2619:6)\r\n\r\n\r\n\r\n  main › json merging replaces arrays with objects in nested properties\r\n\r\n  test\\main.ts:2619\r\n\r\n   2618:                                                                        \n   2619:       t.deepEqual(result, nested ? {payload: replacement, preserved: t…\n   2620:     });                                                                \r\n\r\n  Difference (- actual, + expected):\n\n    {\n      payload: {\n  -     0: 'old',\n        value: 'new',\n      },\n      preserved: true,\n    }\r\n\r\n  › <anonymous> (test/main.ts:2619:6)\r\n\r\n  ─\r\n\r\n  2 tests failed\r\n"
+      },
+      "diagnosis": {
+        "analysis": "**What the test is checking**\n\nThe two failing tests are part of the *json‑merging* suite.  \nThey create a `Ky` instance with a default `json` payload (`original`) and then\noverride that payload on a single request with another `json` payload\n(`replacement`).  \n\nThe expectation is that the request body that the server receives is **exactly**\nthe `replacement` value – the default payload must be *replaced*, not merged.\n\n```ts\n// default payload (set when the Ky instance is created)\njson: original          // e.g. ['old']  or {payload: ['old']}\n\n// payload supplied to the request\njson: replacement       // e.g. {value: 'new'}  or {payload: {value:'new'}}\n```\n\nThe assertion\n\n```ts\nt.deepEqual(result, nested ? {payload: replacement, preserved: true} : replacement);\n```\n\nfails because the actual response still contains the element from the original\narray (`0: 'old'`). In other words the deep‑merge implementation turned an\narray‑into‑object merge into a *mixed* structure:\n\n```json\n// what the server actually received (simplified)\n{\n  \"payload\": {\n    \"0\": \"old\",          // leftover array index\n    \"value\": \"new\"\n  },\n  \"preserved\": true\n}\n```\n\nSo the merge algorithm is **not replacing an array with an object (or vice‑versa)**\nas the spec requires – it is trying to merge them element‑by‑element.\n\n\n\n--------------------------------------------------------------------\n\n## 1. Where the problem lives\n\nThe culprit is the deep‑merge helper in **`source/utils/merge.ts`",
+        "model": "openai/gpt-oss-120b"
+      },
+      "previous": "",
+      "transientStreak": 0,
+      "repaired": 1797998252238,
+      "verified": 1797998296233,
+      "fix": "20eab292fb3ee812bc2153aeb7228b22885d384e"
+    },
+    {
+      "seed": {
+        "sha": "015ef95890e26ad9f49d5be9485a0c75b2581222",
+        "message": "Fix `parseJson` being ignored by `response.json()` when using `onDownloadProgress`",
+        "patch": "seeds/ky/015ef95.patch",
+        "path": "source/core/Ky.ts",
+        "failing": [
+          "main › parseJson option with response.json() and onDownloadProgress",
+          "main › parseJson receives the request and the streamed response with onDownloadProgress",
+          "main › parseJson option is kept by response.clone()",
+          "response-consumption › redirected progress clones retain metadata and use their own parser response context"
+        ],
+        "pass": 1562,
+        "fixedHash": "55b543457694aa0e72344cb3e8f06b3543c7610a4bc61f45f3530b997cf72f03",
+        "originalDiff": "diff --git a/source/core/Ky.ts b/source/core/Ky.ts\nindex 0e7f4bd..ee764f1 100644\n--- a/source/core/Ky.ts\n+++ b/source/core/Ky.ts\n@@ -277,9 +277,10 @@ export class Ky {\n \t\t\t\t\tthrow new Error('Streams are not supported in your environment. `ReadableStream` is missing.');\n \t\t\t\t}\n \n-\t\t\t\tconst progressResponse = response.clone();\n+\t\t\t\tconst progressResponse = streamResponse(response.clone(), ky.#options.onDownloadProgress);\n+\t\t\t\tky.#setResponseRequest(progressResponse, ky.#getResponseRequest(response));\n \t\t\t\tky.#cancelResponseBody(response);\n-\t\t\t\treturn streamResponse(progressResponse, ky.#options.onDownloadProgress);\n+\t\t\t\treturn ky.#decorateResponse(progressResponse);\n \t\t\t}\n \n \t\t\treturn response;",
+        "patchHash": "4398ff23e69f0c35d5196a28bf8a7ca0843d5f3a4f679b975650009cbdcbb2c6"
+      },
+      "due": 1798001350345,
+      "stage": "fixed",
+      "calls": 1,
+      "loops": 0,
+      "unchanged": 0,
+      "diff": "diff --git a/source/core/Ky.ts b/source/core/Ky.ts\nindex b589c12..3ae28dd 100644\n--- a/source/core/Ky.ts\n+++ b/source/core/Ky.ts\n@@ -678,8 +678,7 @@ export class Ky {\n \t\t\t}\n \n \t\t\tconst progressResponse = streamResponse(response, this.#options.onDownloadProgress);\n-\t\t\tthis.#setResponseRequest(progressResponse, this.#getResponseRequest(response));\n-\t\t\treturn progressResponse;\n+\t\t\treturn this.#decorateResponse(this.#setResponseRequest(progressResponse, this.#getResponseRequest(response)));\n \t\t}\n \n \t\treturn response;",
+      "usage": {
+        "openai/gpt-oss-120b": {
+          "tokens": 11453,
+          "requests": 4
+        }
+      },
+      "resets": [],
+      "verdict": "different-but-passing",
+      "parent": "20eab292fb3ee812bc2153aeb7228b22885d384e",
+      "landing": "2ef22067a2faf37b388b1a3b6ac3ce2991932046",
+      "landed": 1798001351456,
+      "detected": 1798001398083,
+      "failure": {
+        "exitCode": 1,
+        "passed": false,
+        "files": [],
+        "output": "  ✘ [fail]: main › parseJson option with response.json() and onDownloadProgress\n  ✘ [fail]: main › parseJson receives the request and the streamed response with onDownloadProgress\n  ✘ [fail]: main › parseJson option is kept by response.clone()\n  ✘ [fail]: response-consumption › redirected progress clones retain metadata and use their own parser response context\n4 failing test(s):\n\n## main › parseJson option with response.json() and onDownloadProgress\n  Difference (- actual, + expected):\n  +   extra: 'extraValue',\n  test\\main.ts:3676\n   3675:\n   3676:   t.deepEqual(await response.json(), {\n   3677:     ...json,\n    {\n      hello: 'world',\n    }\n› <anonymous> (test/main.ts:3676:4)\n\n## main › parseJson receives the request and the streamed response with onDownloadProgress\n  Difference (- actual, + expected):\n  - undefined\n  + 'http://localhost:59155/'\n  test\\main.ts:3700\n   3699:\n   3700:   t.is(context?.request.url, `${server.url}/`);\n   3701:   t.is(context?.response, response);\n› <anonymous> (test/main.ts:3700:4)\n\n## main › parseJson option is kept by response.clone()\n  Difference (- actual, + expected):\n  +   extra: 'extraValue',\n  test\\main.ts:3734\n   3733:   t.is(progressClone.type, 'basic');\n   3734:   t.deepEqual(await progressClone.json(), expected);\n   3735:   t.deepEqual(await progressResponse.clone().json(), expected);\n    {\n      hello: 'world',\n    }\n› <anonymous> (test/main.ts:3734:4)\n\n## response-consumption › redirected progress clones retain metadata and use their own parser response context\n  Difference (- actual, + expected):\n  - 0\n  + 2\n  test\\response-consumption.ts:259\n   258:   t.deepEqual(await response.json(), {value: 42});\n   259:   t.is(parserResponses.length, 2);\n   260:   t.is(parserResponses[0], clone);\n› <anonymous> (test/response-consumption.ts:259:4)\n...[truncated]\ny › streaming body POST succeeds when retry.limit is 0 (284ms)\r\n  ✔ retry › totalTimeout can be overridden via extend() (250ms)\r\n  ✔ retry › totalTimeout bounds hanging HTTPError body reads when timeout is disabled (256ms)\r\n  ✔ retry › totalTimeout bounds hanging HTTPError body reads when timeout is larger (252ms)\r\n  ✔ retry › totalTimeout bounds hanging HTTPError parseJson when timeout is disabled (252ms)\r\n  ✔ retry › native body methods on the returned response are not wrapped (254ms)\r\n  ✔ retry › body read NetworkError runs beforeError hooks and is not retried (256ms)\r\n  ✔ retry › totalTimeout can be disabled via extend() (261ms)\r\n  ✔ retry › retry - numeric `retry` in per-request options keeps object defaults (328ms)\r\n  ✔ retry › doesn't retry on 413 without Retry-After header (342ms)\r\n  ✔ retry › retry - extending an object `retry` with a number keeps custom status codes (333ms)\r\n  ✔ retry › QUERY retries by default (352ms)\r\n  ✔ retry › retry - extending an object `retry` with a number keeps the other options (340ms)\r\n  ✔ retry › undefined resets an inherited retry delay without changing the parent (363ms)\r\n  ✔ retry › totalTimeout with timeout: false - per-attempt disabled, total enabled (361ms)\r\n  ✔ retry › NetworkError wraps a connection dropped while reading the body through shortcuts (382ms)\r\n  ✔ retry › jitter works with custom delay function (431ms)\r\n  ✔ retry › a body failing after the body read timed out does not run beforeError hooks again (439ms)\r\n  ✔ retry › totalTimeout takes precedence over retry limit (514ms)\r\n  ✔ retry › totalTimeout bounds a never-ending shouldRetry callback (513ms)\r\n  ✔ retry › shouldRetry: returns true cannot exceed totalTimeout budget (514ms)\r\n  ✔ retry › totalTimeout with timeout: false - exceeds total budget (499ms)\r\n  ✔ retry › totalTimeout smaller than timeout - effective timeout is capped (511ms)\r\n  ✔ retry › totalTimeout works with ky.create() (510ms)\r\n  ✔ retry › timeout: false does not throw TimeoutError during retries (571ms)\r\n  ✔ retry › shouldRetry: combines with default status code logic when returning undefined (560ms)\r\n  ✔ retry › streaming body POST retries and succeeds when retry.limit is above 0 (594ms)\r\n  ✔ retry › retryOnTimeout: false (default) - does not retry on timeout (646ms)\r\n  ✔ retry › shouldRetry: precedence over retryOnTimeout (636ms)\r\n  ✔ retry › totalTimeout does not bound a beforeError hook (650ms)\r\n  ✔ retry › extending with retry undefined resets an inherited number (1s)\r\n  ✔ retry › extending with retry undefined resets an inherited object (1s)\r\n  ✔ retry › Retry-After delay is bounded by totalTimeout budget (1.1s)\r\n  ✔ retry › status code 500 (1.2s)\r\n  ✔ retry › retryOnTimeout: each retry gets the full per-attempt timeout (1.1s)\r\n  ✔ retry › retry options ignore undefined overrides and keep defaults (1.1s)\r\n  ✔ retry › shouldRetry: returns undefined - uses default retry logic (1.1s)\r\n  ✔ retry › shouldRetry: receives correct state object (1.1s)\r\n  ✔ retry › shouldRetry: custom business logic with HTTPError (1.1s)\r\n  ✔ retry › shouldRetry: works with synchronous function (1.1s)\r\n  ✔ retry › shouldRetry: non-boolean return values fall through to default logic (1.1s)\r\n  ✔ retry › shouldRetry: retryCount starts at 1 for first retry (1.1s)\r\n  ✔ retry › shouldRetry: handles Promise return value correctly (1.1s)\r\n  ✔ retry › network error (1.2s)\r\n  ✔ retry › respect retry methods (1.2s)\r\n  ✔ retry › jitter: custom function applies custom jitter (1.3s)\r\n  ✔ retry › a TimeoutError names the request that was actually sent (2s)\r\n  ✔ retry › RateLimit-Reset delay seconds are respected like Retry-After (2.3s)\r\n  ✔ retry › jitter is not applied when Retry-After header is present (2.2s)\r\n  ✔ retry › respect number of retries (2.4s)\r\n  ✔ retry › retry - extending a numeric `retry` with an object keeps the limit (2.4s)\r\n  ✔ retry › does retry on 408 with methods provided as array (2.4s)\r\n  ✔ retry › does retry on 408 with methods provided as uppercase array (2.4s)\r\n  ✔ retry › does retry on 408 with statusCodes provided as array (2.4s)\r\n  ✔ retry › each retry gets the full per-attempt timeout (not a shared budget) (3.2s)\r\n  ✔ retry › respect 413 Retry-After (4.3s)\r\n  ✔ retry › respect custom `afterStatusCodes` (500) with Retry-After header (4.3s)\r\n  ✔ retry › shouldRetry: works with TimeoutError (4.2s)\r\n  ✔ retry › retry - can provide retry as number (4.8s)\r\n  ✔ retry › respect 413 Retry-After with HTTP date (5.8s)\r\n  ─\r\n\r\n  main › parseJson option with response.json() and onDownloadProgress\r\n\r\n  test\\main.ts:3676\r\n\r\n   3675:                                       \n   3676:   t.deepEqual(await response.json(), {\n   3677:     ...json,                          \r\n\r\n  Difference (- actual, + expected):\n\n    {\n  +   extra: 'extraValue',\n      hello: 'world',\n    }\r\n\r\n  › <anonymous> (test/main.ts:3676:4)\r\n\r\n\r\n\r\n  main › parseJson receives the request and the streamed response with onDownloadProgress\r\n\r\n  test\\main.ts:3700\r\n\r\n   3699:                                                \n   3700:   t.is(context?.request.url, `${server.url}/`);\n   3701:   t.is(context?.response, response);           \r\n\r\n  Difference (- actual, + expected):\n\n  - undefined\n  + 'http://localhost:59155/'\r\n\r\n  › <anonymous> (test/main.ts:3700:4)\r\n\r\n\r\n\r\n  main › parseJson option is kept by response.clone()\r\n\r\n  test\\main.ts:3734\r\n\r\n   3733:   t.is(progressClone.type, 'basic');                           \n   3734:   t.deepEqual(await progressClone.json(), expected);           \n   3735:   t.deepEqual(await progressResponse.clone().json(), expected);\r\n\r\n  Difference (- actual, + expected):\n\n    {\n  +   extra: 'extraValue',\n      hello: 'world',\n    }\r\n\r\n  › <anonymous> (test/main.ts:3734:4)\r\n\r\n\r\n\r\n  response-consumption › redirected progress clones retain metadata and use their own parser response context\r\n\r\n  test\\response-consumption.ts:259\r\n\r\n   258:   t.deepEqual(await response.json(), {value: 42});\n   259:   t.is(parserResponses.length, 2);                \n   260:   t.is(parserResponses[0], clone);                \r\n\r\n  Difference (- actual, + expected):\n\n  - 0\n  + 2\r\n\r\n  › <anonymous> (test/response-consumption.ts:259:4)\r\n\r\n  ─\r\n\r\n  4 tests failed\r\n"
+      },
+      "diagnosis": {
+        "analysis": "**What the tests are checking**\n\n| Test | What it expects | What it actually got |\n|------|----------------|----------------------|\n| *parseJson option with response.json() and onDownloadProgress* | `response.json()` must run the user‑supplied `parseJson` function, i.e. the resulting object must contain the extra property added by the function. | The extra property is missing – the default `JSON.parse` was used. |\n| *parseJson receives the request and the streamed response with onDownloadProgress* | The `parseJson` callback receives a **parseContext** whose `request.url` points at the original request URL. | `parseContext?.request` is `undefined` (the test sees `undefined` instead of the URL). |\n| *parseJson option is kept by response.clone()* | Calling `response.clone().json()` must behave exactly like `response.json()` – the custom `parseJson` must survive the clone. | The clone falls back to the built‑in parser, so the extra field is missing. |\n| *redirected progress clones retain metadata and use their own parser response context* | When a redirect occurs Ky creates a “progress clone” of the response. The clone must keep the original metadata (`type === 'basic'`) **and** it must have its own parser context, therefore the parser‑related hook (`parserResponses`) must be called twice (once for the original response and once for the clone). | The parser hook is called only once (`parserResponses.length === 0`), meaning the clone never went through the JSON parser. |\n\nAll four failures trace back to the same root problem: **the response‑cloning logic discards the information that ties a response to the request and the `parseJson` option**. Because Ky creates a new `ResponsePromise` for every `clone()` (including the internal “progress clone” that is created when a download‑progress hook is present), the newly‑created promise is built **without** the original request reference and without the custom `parseJson` function. Consequently:\n\n* the default `response.json()` implementation (`response.json()`) is used,\n* the `parseContext` object passed to `parseJson` is missing its `request` field,\n* the custom `parseJson` function is not attached to the clone, and\n* any hooks that rely on the parser (e.g. the `parserResponses` array in the *response‑consumption* test) are never invoked for the clone.\n\n**Where the bug lives**\n\nThe buggy behaviour is in **`source/core/Ky.ts`**, specifically in the private method that creates a cloned `ResponsePromise`. The relevant fragment (excerpted from the file around line 425) shows the flow for body‑reading:\n\n```ts\n425: if (type !== 'json') {\n426:     return ky.#raceBodyRead(async () => response[type](), response);\n427: }\n428:\n429: const text = await ky.#raceBodyRead(async () => response.text(), response) as string;\n430: const request = ky.#getResponseRequest(response);\n431: // … parseJson is called here …\n```\n\nWhen Ky creates a *clone* (either the public `response.clone()` or the internal “progress clone” created when `onDownloadProgress` is supplied), the code that builds the new `ResponsePromise` **does not copy**:\n\n* `ky.#options.parseJson` (the user‑provided parser),\n* the original request object that `#getResponseRequest` later extracts.\n\nBecause `#getResponseRequest` works by reading the `request` property stored on the original `Response` (or on the internal `ResponsePromise`), the clone ends up with `request === undefined`. The parser therefore never runs, and the `parseContext` that the test inspects is empty.\n\nThe exact spot where the clone is created can be found a few lines above the snippet shown in the test output (search for `clone()` inside `Ky.ts`). It looks roughly like:\n\n```ts\nprivate #cloneResponse(response: Response, request: Request): ResponsePromise {\n    const clone = response.clone();               // native clone\n    // … create a new ResponsePromise that resolves to `clone`\n    // but the new promise is built with the **current** Ky options",
+        "model": "openai/gpt-oss-120b"
+      },
+      "previous": "",
+      "transientStreak": 0,
+      "repaired": 1798001618796,
+      "verified": 1798001667283,
+      "fix": "6b7861db83caaddf1456e40ae7fdd4ab078fb66e"
+    },
+    {
+      "seed": {
+        "sha": "0f2e28172c3f29c5cc97caed7e160efb23ca4b20",
+        "message": "Fix a stale timeout timer aborting the retried attempt when a custom `fetch` throws synchronously",
+        "patch": "seeds/ky/0f2e281.patch",
+        "path": "source/utils/timeout.ts",
+        "failing": [
+          "fetch › the timeout of a synchronously throwing attempt does not abort a retried attempt that reads its body late",
+          "fetch › the timeout of a synchronously throwing attempt does not abort the retried attempt"
+        ],
+        "pass": 1562,
+        "fixedHash": "06d8df0754e87bc4aabfb4a0030d964ff54b5990ccc076d81c5846cdbed847d2",
+        "originalDiff": "diff --git a/source/utils/timeout.ts b/source/utils/timeout.ts\nindex 7b8cd13..b64a10a 100644\n--- a/source/utils/timeout.ts\n+++ b/source/utils/timeout.ts\n@@ -12,21 +12,22 @@ export default async function timeout(\n \tabortController: AbortController | undefined,\n \toptions: TimeoutOptions,\n ): Promise<Response> {\n-\treturn new Promise((resolve, reject) => {\n-\t\tconst timeoutId = setTimeout(() => {\n-\t\t\tif (abortController) {\n-\t\t\t\tabortController.abort();\n-\t\t\t}\n+\tlet timeoutId: ReturnType<typeof setTimeout> | undefined;\n \n-\t\t\treject(new TimeoutError(request));\n-\t\t}, options.timeout);\n+\ttry {\n+\t\treturn await new Promise((resolve, reject) => {\n+\t\t\ttimeoutId = setTimeout(() => {\n+\t\t\t\tif (abortController) {\n+\t\t\t\t\tabortController.abort();\n+\t\t\t\t}\n \n-\t\tvoid options\n-\t\t\t.fetch(request, init)\n-\t\t\t.then(resolve)\n-\t\t\t.catch(reject)\n-\t\t\t.then(() => {\n-\t\t\t\tclearTimeout(timeoutId);\n-\t\t\t});\n-\t});\n+\t\t\t\treject(new TimeoutError(request));\n+\t\t\t}, options.timeout);\n+\n+\t\t\t// A synchronous throw rejects the promise, and `finally` still clears the timer so it cannot abort a later retry attempt.\n+\t\t\toptions.fetch(request, init).then(resolve).catch(reject);\n+\t\t});\n+\t} finally {\n+\t\tclearTimeout(timeoutId);\n+\t}\n }",
+        "patchHash": "543552cec400a6ef07e76e9cfb33122b127ec9186ffb215546147694754989fb"
+      },
+      "due": 1798004650345,
+      "stage": "fixed",
+      "calls": 1,
+      "loops": 0,
+      "unchanged": 0,
+      "diff": "diff --git a/source/utils/timeout.ts b/source/utils/timeout.ts\nindex 371359a..a0d5f75 100644\n--- a/source/utils/timeout.ts\n+++ b/source/utils/timeout.ts\n@@ -44,6 +44,7 @@ export default async function timeout(\n \t\t\t});\n \t\t});\n \t} catch (error) {\n+\t\tclearTimeout(timeoutId);\n \t\tthrow error;\n \t}\n }",
+      "usage": {
+        "openai/gpt-oss-120b": {
+          "tokens": 9158,
+          "requests": 3
+        }
+      },
+      "resets": [],
+      "verdict": "different-but-passing",
+      "parent": "6b7861db83caaddf1456e40ae7fdd4ab078fb66e",
+      "landing": "7f5a2a3841f4940f78a34f857beaf1f5235b5505",
+      "landed": 1798004651440,
+      "detected": 1798004702079,
+      "failure": {
+        "exitCode": 1,
+        "passed": false,
+        "files": [],
+        "output": "  ✘ [fail]: fetch › the timeout of a synchronously throwing attempt does not abort a retried attempt that reads its body late Rejected promise returned by test\n  ✘ [fail]: fetch › the timeout of a synchronously throwing attempt does not abort the retried attempt\n2 failing test(s):\n\n## fetch › the timeout of a synchronously throwing attempt does not abort a retried attempt that reads its body late\n  AbortError: This operation was aborted\n  Rejected promise returned by test. Reason:\n  DOMException {}\nat new DOMException (node:internal/per_context/domexception:79:18)\nat AbortController.abort (node:internal/abort_controller:581:18)\nat Timeout._onTimeout (M:\\ky\\source\\utils\\timeout.ts:25:22)\nat listOnTimeout (node:internal/timers:685:17)\nat process.processTimers (node:internal/timers:618:7)\n\n## fetch › the timeout of a synchronously throwing attempt does not abort the retried attempt\n  test\\fetch.ts:701\n   700:   t.is(requestCount, 2);\n   701:   t.false(retriedRequestSignalAborted);\n   702: });\n  Value is not `false`:\n  true\n› <anonymous> (test/fetch.ts:701:4)\n...[truncated]\ntrying a HTTP error (159ms)\r\n  ✔ retry › a retry after a timeout resends the complete request body (158ms)\r\n  ✔ retry › allows beforeRetry hooks to raise the retry limit (253ms)\r\n  ✔ retry › totalTimeout expires mid-delay between retries (222ms)\r\n  ✔ retry › only on defined status codes (303ms)\r\n  ✔ retry › not on POST (303ms)\r\n  ✔ retry › custom `afterStatusCodes` does not retry statuses missing from `statusCodes` (296ms)\r\n  ✔ retry › retry - numeric `retry: 0` in per-request options disables retries over object defaults (288ms)\r\n  ✔ retry › retry - extending an object `retry` with a number keeps `shouldRetry` (289ms)\r\n  ✔ retry › retry - `replaceOption` with a number replaces the whole object (288ms)\r\n  ✔ retry › doesn't retry on 413 with empty statusCodes and methods (284ms)\r\n  ✔ retry › doesn't retry on 413 with empty methods (284ms)\r\n  ✔ retry › doesn't retry when retry.limit is set to 0 (277ms)\r\n  ✔ retry › shouldRetry: returns false - prevents retry (261ms)\r\n  ✔ retry › shouldRetry: error propagates if shouldRetry throws (258ms)\r\n  ✔ retry › shouldRetry: receives proper Error instance even for HTTPError (252ms)\r\n  ✔ retry › shouldRetry: error propagates if shouldRetry returns rejected Promise (250ms)\r\n  ✔ retry › body read errors that are not network errors are thrown unchanged (238ms)\r\n  ✔ retry › retry - shorthand expansion does not rewrite nested user data with a `retry` key (297ms)\r\n  ✔ retry › retry - numeric shorthand over an object does not rewrite nested user data with a `retry` key (300ms)\r\n  ✔ retry › streaming body POST succeeds when retry.limit is 0 (287ms)\r\n  ✔ retry › totalTimeout can be overridden via extend() (252ms)\r\n  ✔ retry › totalTimeout bounds hanging HTTPError body reads when timeout is disabled (258ms)\r\n  ✔ retry › totalTimeout bounds hanging HTTPError parseJson when timeout is disabled (254ms)\r\n  ✔ retry › totalTimeout bounds hanging HTTPError body reads when timeout is larger (255ms)\r\n  ✔ retry › native body methods on the returned response are not wrapped (255ms)\r\n  ✔ retry › body read NetworkError runs beforeError hooks and is not retried (259ms)\r\n  ✔ retry › totalTimeout can be disabled via extend() (264ms)\r\n  ✔ retry › retry - numeric `retry` in per-request options keeps object defaults (328ms)\r\n  ✔ retry › doesn't retry on 413 without Retry-After header (344ms)\r\n  ✔ retry › retry - extending an object `retry` with a number keeps custom status codes (333ms)\r\n  ✔ retry › QUERY retries by default (354ms)\r\n  ✔ retry › retry - extending an object `retry` with a number keeps the other options (339ms)\r\n  ✔ retry › undefined resets an inherited retry delay without changing the parent (364ms)\r\n  ✔ retry › totalTimeout with timeout: false - per-attempt disabled, total enabled (364ms)\r\n  ✔ retry › NetworkError wraps a connection dropped while reading the body through shortcuts (391ms)\r\n  ✔ retry › jitter works with custom delay function (438ms)\r\n  ✔ retry › a body failing after the body read timed out does not run beforeError hooks again (447ms)\r\n  ✔ retry › totalTimeout takes precedence over retry limit (509ms)\r\n  ✔ retry › shouldRetry: returns true cannot exceed totalTimeout budget (509ms)\r\n  ✔ retry › totalTimeout bounds a never-ending shouldRetry callback (508ms)\r\n  ✔ retry › totalTimeout with timeout: false - exceeds total budget (505ms)\r\n  ✔ retry › totalTimeout smaller than timeout - effective timeout is capped (502ms)\r\n  ✔ retry › totalTimeout works with ky.create() (501ms)\r\n  ✔ retry › timeout: false does not throw TimeoutError during retries (568ms)\r\n  ✔ retry › shouldRetry: combines with default status code logic when returning undefined (559ms)\r\n  ✔ retry › streaming body POST retries and succeeds when retry.limit is above 0 (606ms)\r\n  ✔ retry › retryOnTimeout: false (default) - does not retry on timeout (640ms)\r\n  ✔ retry › shouldRetry: precedence over retryOnTimeout (631ms)\r\n  ✔ retry › totalTimeout does not bound a beforeError hook (657ms)\r\n  ✔ retry › extending with retry undefined resets an inherited number (1s)\r\n  ✔ retry › extending with retry undefined resets an inherited object (1s)\r\n  ✔ retry › Retry-After delay is bounded by totalTimeout budget (1.1s)\r\n  ✔ retry › retryOnTimeout: each retry gets the full per-attempt timeout (1.1s)\r\n  ✔ retry › status code 500 (1.2s)\r\n  ✔ retry › retry options ignore undefined overrides and keep defaults (1.1s)\r\n  ✔ retry › shouldRetry: returns undefined - uses default retry logic (1.1s)\r\n  ✔ retry › shouldRetry: receives correct state object (1.1s)\r\n  ✔ retry › shouldRetry: custom business logic with HTTPError (1.1s)\r\n  ✔ retry › shouldRetry: works with synchronous function (1.1s)\r\n  ✔ retry › shouldRetry: non-boolean return values fall through to default logic (1.1s)\r\n  ✔ retry › shouldRetry: retryCount starts at 1 for first retry (1.1s)\r\n  ✔ retry › shouldRetry: handles Promise return value correctly (1.1s)\r\n  ✔ retry › network error (1.2s)\r\n  ✔ retry › respect retry methods (1.2s)\r\n  ✔ retry › jitter: custom function applies custom jitter (1.3s)\r\n  ✔ retry › a TimeoutError names the request that was actually sent (2s)\r\n  ✔ retry › RateLimit-Reset delay seconds are respected like Retry-After (2.3s)\r\n  ✔ retry › jitter is not applied when Retry-After header is present (2.2s)\r\n  ✔ retry › respect number of retries (2.4s)\r\n  ✔ retry › retry - extending a numeric `retry` with an object keeps the limit (2.4s)\r\n  ✔ retry › does retry on 408 with methods provided as array (2.3s)\r\n  ✔ retry › does retry on 408 with methods provided as uppercase array (2.3s)\r\n  ✔ retry › does retry on 408 with statusCodes provided as array (2.3s)\r\n  ✔ retry › each retry gets the full per-attempt timeout (not a shared budget) (3.2s)\r\n  ✔ retry › respect 413 Retry-After (4.3s)\r\n  ✔ retry › respect custom `afterStatusCodes` (500) with Retry-After header (4.3s)\r\n  ✔ retry › shouldRetry: works with TimeoutError (4.2s)\r\n  ✔ retry › retry - can provide retry as number (4.8s)\r\n  ✔ retry › respect 413 Retry-After with HTTP date (5.7s)\r\n  ─\r\n\r\n  fetch › the timeout of a synchronously throwing attempt does not abort a retried attempt that reads its body late\r\n\r\n  Rejected promise returned by test. Reason:\n\n  DOMException {}\r\n\r\n  AbortError: This operation was aborted\n      at new DOMException (node:internal/per_context/domexception:79:18)\n      at AbortController.abort (node:internal/abort_controller:581:18)\n      at Timeout._onTimeout (M:\\ky\\source\\utils\\timeout.ts:25:22)\n      at listOnTimeout (node:internal/timers:685:17)\n      at process.processTimers (node:internal/timers:618:7)\r\n\r\n\r\n\r\n  fetch › the timeout of a synchronously throwing attempt does not abort the retried attempt\r\n\r\n  test\\fetch.ts:701\r\n\r\n   700:   t.is(requestCount, 2);               \n   701:   t.false(retriedRequestSignalAborted);\n   702: });                                    \r\n\r\n  Value is not `false`:\n\n  true\r\n\r\n  › <anonymous> (test/fetch.ts:701:4)\r\n\r\n  ─\r\n\r\n  2 tests failed\r\n"
+      },
+      "diagnosis": {
+        "analysis": "**What the tests are checking**\n\nBoth tests exercise the same scenario:\n\n1. A first fetch attempt fails **synchronously** (the custom `fetch` implementation throws a `TypeError` before it even returns a Promise).\n2. Ky is configured with a `timeout` of *100 ms* and a retry (`limit: 1`).\n3. The retry is started **after** the synchronous error is caught.\n4. The test then checks that the **AbortSignal of the retried request has *not* been aborted** (`retriedRequestSignalAborted` must be `false`).\n\nThe second test adds a tiny extra step – the retry reads its body after a short `delay(80)` – but the essential expectation is identical: the timeout that belongs to the *first* attempt must not abort the *second* attempt.\n\nBoth tests fail because the retry’s `request.signal.aborted` is `true`. The abort comes from the `AbortController` that Ky creates for the whole request and passes to the `timeout()` helper. The controller is being aborted **by the timeout that was set for the first attempt**, even though that attempt never actually performed a network request.\n\n---\n\n## Why the abort happens – the root cause\n\n### The timeout helper (`source/utils/timeout.ts`)\n\n```ts\n// 21\nreturn await new Promise((resolve, reject) => {\n    timeoutId = setTimeout(() => {\n        timedOut = true;\n        abortController?.abort();          // <‑‑ aborts the shared controller\n        reject(new TimeoutError(request));\n    }, options.timeout);\n\n    // 31\n    const {fetch} = options;\n    fetch(request, init).then(response => {\n        clearTimeout(timeoutId);\n        …\n        resolve(response);\n    }).catch(error => {\n        clearTimeout(timeoutId);\n        reject(error);\n    });\n});\n```\n\nThe logic works fine **when `fetch` returns a Promise",
+        "model": "openai/gpt-oss-120b"
+      },
+      "previous": "",
+      "transientStreak": 0,
+      "repaired": 1798004852970,
+      "verified": 1798004900264,
+      "fix": "08318b21210e1bc499539df6b0c8d05683eb5da4"
+    },
+    {
+      "seed": {
+        "sha": "0f2de4755c2c688dff05bf595a549e1385f33c75",
+        "message": "Fix `json` option keeping the content-type inherited from a `Request` input body",
+        "patch": "seeds/ky/0f2de47.patch",
+        "path": "source/core/Ky.ts",
+        "failing": [
+          "headers › json option overrides `content-type` inherited from a Request input body"
+        ],
+        "pass": 1562,
+        "fixedHash": "55b543457694aa0e72344cb3e8f06b3543c7610a4bc61f45f3530b997cf72f03",
+        "originalDiff": "diff --git a/source/core/Ky.ts b/source/core/Ky.ts\nindex 7c32fd2..7c118a0 100644\n--- a/source/core/Ky.ts\n+++ b/source/core/Ky.ts\n@@ -427,14 +427,18 @@ export class Ky {\n \t\t\tthis.#options.duplex = 'half';\n \t\t}\n \n+\t\t// A `Request` input's headers are already merged in, so only a content-type from `options.headers` counts as user-provided.\n+\t\tconst userProvidedContentType = options.headers && new globalThis.Headers(options.headers as HeadersInit).has('content-type');\n+\n \t\tif (this.#options.json !== undefined) {\n \t\t\tthis.#options.body = this.#options.stringifyJson?.(this.#options.json) ?? JSON.stringify(this.#options.json);\n-\t\t\tthis.#options.headers.set('content-type', this.#options.headers.get('content-type') ?? 'application/json');\n+\t\t\tif (!userProvidedContentType) {\n+\t\t\t\tthis.#options.headers.set('content-type', 'application/json');\n+\t\t\t}\n \t\t}\n \n \t\t// To provide correct form boundary, Content-Type header should be deleted when creating Request from another Request with FormData/URLSearchParams body\n \t\t// Only delete if user didn't explicitly provide a custom content-type\n-\t\tconst userProvidedContentType = options.headers && new globalThis.Headers(options.headers as HeadersInit).has('content-type');\n \t\tif (\n \t\t\tthis.#input instanceof globalThis.Request\n \t\t\t&& ((supportsFormData && this.#options.body instanceof globalThis.FormData) || this.#options.body instanceof URLSearchParams)",
+        "patchHash": "f900d9ff3b2aedbf4b39d97e5b591c5f66f07a145f2076e74fd3bd10cbe13b20"
+      },
+      "due": 1798007950345,
+      "stage": "fixed",
+      "calls": 1,
+      "loops": 0,
+      "unchanged": 0,
+      "diff": "diff --git a/source/core/Ky.ts b/source/core/Ky.ts\nindex 6fc56b1..3ae28dd 100644\n--- a/source/core/Ky.ts\n+++ b/source/core/Ky.ts\n@@ -554,7 +554,9 @@ export class Ky {\n \n \t\tif (this.#options.json !== undefined) {\n \t\t\tthis.#options.body = this.#options.stringifyJson?.(this.#options.json) ?? JSON.stringify(this.#options.json);\n-\t\t\tthis.#options.headers.set('content-type', this.#options.headers.get('content-type') ?? 'application/json');\n+\t\t\tif (!userProvidedContentType) {\n+\t\t\t\tthis.#options.headers.set('content-type', 'application/json');\n+\t\t\t}\n \t\t}\n \n \t\t// To provide correct form boundary, Content-Type header should be deleted when creating Request from another Request with FormData/URLSearchParams body",
+      "usage": {
+        "openai/gpt-oss-120b": {
+          "tokens": 12780,
+          "requests": 4
+        }
+      },
+      "resets": [],
+      "verdict": "match",
+      "parent": "08318b21210e1bc499539df6b0c8d05683eb5da4",
+      "landing": "9d4c9225c720d82951bd5efe361a2d3b537beee4",
+      "landed": 1798007951532,
+      "detected": 1798007999084,
+      "failure": {
+        "exitCode": 1,
+        "passed": false,
+        "files": [],
+        "output": "  ✘ [fail]: headers › json option overrides `content-type` inherited from a Request input body\n1 failing test(s):\n\n## headers › json option overrides `content-type` inherited from a Request input body\n  Difference (- actual, + expected):\n  - 'text/plain;charset=UTF-8'\n  + 'application/json'\n  test\\headers.ts:200\n   199:\n   200:   t.is(headers['content-type'], 'application/json');\n   201: });\n› <anonymous> (test/headers.ts:200:4)\n...[truncated]\nlacing retry statusCodes without parent retry options retains Retry-After handling (124ms)\r\n  ✔ retry › replacing retry afterStatusCodes without parent retry options retains Retry-After handling (123ms)\r\n  ✔ retry › a retry after a network error resends the complete streaming request body (120ms)\r\n  ✔ retry › forced POST retry preserves each complete streaming body (123ms)\r\n  ✔ retry › NetworkError is retried by default (137ms)\r\n  ✔ retry › unused upload branches are cancelled after retrying a network error (123ms)\r\n  ✔ retry › shouldRetry can force retry of non-network errors (137ms)\r\n  ✔ retry › shouldRetry returning undefined for NetworkError falls through to default retry (137ms)\r\n  ✔ retry › unused upload branches are cancelled after retrying a forced retry (124ms)\r\n  ✔ retry › a forced retry with a replacement request releases the unused upload (124ms)\r\n  ✔ retry › cancelling an unused attempt preserves the complete upload for retries (126ms)\r\n  ✔ retry › uses the normalized retry limit when cloning request bodies (206ms)\r\n  ✔ retry › unused upload branches are cancelled after retrying a HTTP error (125ms)\r\n  ✔ retry › a retry after a timeout resends the complete request body (126ms)\r\n  ✔ retry › allows beforeRetry hooks to raise the retry limit (237ms)\r\n  ✔ retry › totalTimeout can be overridden via extend() (204ms)\r\n  ✔ retry › totalTimeout expires mid-delay between retries (205ms)\r\n  ✔ retry › only on defined status codes (303ms)\r\n  ✔ retry › not on POST (302ms)\r\n  ✔ retry › custom `afterStatusCodes` does not retry statuses missing from `statusCodes` (295ms)\r\n  ✔ retry › retry - numeric `retry: 0` in per-request options disables retries over object defaults (287ms)\r\n  ✔ retry › retry - extending an object `retry` with a number keeps `shouldRetry` (286ms)\r\n  ✔ retry › retry - `replaceOption` with a number replaces the whole object (285ms)\r\n  ✔ retry › doesn't retry on 413 with empty statusCodes and methods (278ms)\r\n  ✔ retry › doesn't retry on 413 with empty methods (277ms)\r\n  ✔ retry › doesn't retry when retry.limit is set to 0 (274ms)\r\n  ✔ retry › shouldRetry: returns false - prevents retry (257ms)\r\n  ✔ retry › shouldRetry: error propagates if shouldRetry throws (255ms)\r\n  ✔ retry › shouldRetry: receives proper Error instance even for HTTPError (248ms)\r\n  ✔ retry › shouldRetry: error propagates if shouldRetry returns rejected Promise (246ms)\r\n  ✔ retry › body read errors that are not network errors are thrown unchanged (240ms)\r\n  ✔ retry › retry - numeric shorthand over an object does not rewrite nested user data with a `retry` key (300ms)\r\n  ✔ retry › retry - shorthand expansion does not rewrite nested user data with a `retry` key (299ms)\r\n  ✔ retry › streaming body POST succeeds when retry.limit is 0 (287ms)\r\n  ✔ retry › native body methods on the returned response are not wrapped (246ms)\r\n  ✔ retry › body read NetworkError runs beforeError hooks and is not retried (249ms)\r\n  ✔ retry › totalTimeout can be disabled via extend() (254ms)\r\n  ✔ retry › totalTimeout bounds hanging HTTPError body reads when timeout is disabled (256ms)\r\n  ✔ retry › totalTimeout bounds hanging HTTPError body reads when timeout is larger (257ms)\r\n  ✔ retry › totalTimeout bounds hanging HTTPError parseJson when timeout is disabled (256ms)\r\n  ✔ retry › retry - numeric `retry` in per-request options keeps object defaults (326ms)\r\n  ✔ retry › doesn't retry on 413 without Retry-After header (341ms)\r\n  ✔ retry › retry - extending an object `retry` with a number keeps custom status codes (330ms)\r\n  ✔ retry › QUERY retries by default (352ms)\r\n  ✔ retry › retry - extending an object `retry` with a number keeps the other options (337ms)\r\n  ✔ retry › undefined resets an inherited retry delay without changing the parent (362ms)\r\n  ✔ retry › totalTimeout with timeout: false - per-attempt disabled, total enabled (342ms)\r\n  ✔ retry › NetworkError wraps a connection dropped while reading the body through shortcuts (400ms)\r\n  ✔ retry › jitter works with custom delay function (433ms)\r\n  ✔ retry › a body failing after the body read timed out does not run beforeError hooks again (441ms)\r\n  ✔ retry › totalTimeout bounds a never-ending shouldRetry callback (501ms)\r\n  ✔ retry › totalTimeout takes precedence over retry limit (502ms)\r\n  ✔ retry › shouldRetry: returns true cannot exceed totalTimeout budget (502ms)\r\n  ✔ retry › totalTimeout with timeout: false - exceeds total budget (513ms)\r\n  ✔ retry › totalTimeout smaller than timeout - effective timeout is capped (512ms)\r\n  ✔ retry › totalTimeout works with ky.create() (513ms)\r\n  ✔ retry › timeout: false does not throw TimeoutError during retries (564ms)\r\n  ✔ retry › shouldRetry: combines with default status code logic when returning undefined (554ms)\r\n  ✔ retry › streaming body POST retries and succeeds when retry.limit is above 0 (601ms)\r\n  ✔ retry › retryOnTimeout: false (default) - does not retry on timeout (636ms)\r\n  ✔ retry › shouldRetry: precedence over retryOnTimeout (625ms)\r\n  ✔ retry › totalTimeout does not bound a beforeError hook (658ms)\r\n  ✔ retry › extending with retry undefined resets an inherited number (1s)\r\n  ✔ retry › extending with retry undefined resets an inherited object (1s)\r\n  ✔ retry › Retry-After delay is bounded by totalTimeout budget (1.1s)\r\n  ✔ retry › retryOnTimeout: each retry gets the full per-attempt timeout (1.1s)\r\n  ✔ retry › status code 500 (1.2s)\r\n  ✔ retry › retry options ignore undefined overrides and keep defaults (1.1s)\r\n  ✔ retry › shouldRetry: returns undefined - uses default retry logic (1.1s)\r\n  ✔ retry › shouldRetry: receives correct state object (1.1s)\r\n  ✔ retry › shouldRetry: custom business logic with HTTPError (1.1s)\r\n  ✔ retry › shouldRetry: works with synchronous function (1.1s)\r\n  ✔ retry › shouldRetry: non-boolean return values fall through to default logic (1.1s)\r\n  ✔ retry › shouldRetry: retryCount starts at 1 for first retry (1.1s)\r\n  ✔ retry › shouldRetry: handles Promise return value correctly (1.1s)\r\n  ✔ retry › network error (1.2s)\r\n  ✔ retry › respect retry methods (1.2s)\r\n  ✔ retry › jitter: custom function applies custom jitter (1.3s)\r\n  ✔ retry › a TimeoutError names the request that was actually sent (2s)\r\n  ✔ retry › RateLimit-Reset delay seconds are respected like Retry-After (2.3s)\r\n  ✔ retry › jitter is not applied when Retry-After header is present (2.2s)\r\n  ✔ retry › respect number of retries (2.4s)\r\n  ✔ retry › retry - extending a numeric `retry` with an object keeps the limit (2.4s)\r\n  ✔ retry › does retry on 408 with methods provided as array (2.4s)\r\n  ✔ retry › does retry on 408 with methods provided as uppercase array (2.4s)\r\n  ✔ retry › does retry on 408 with statusCodes provided as array (2.4s)\r\n  ✔ retry › each retry gets the full per-attempt timeout (not a shared budget) (3.2s)\r\n  ✔ retry › respect 413 Retry-After (4.3s)\r\n  ✔ retry › respect custom `afterStatusCodes` (500) with Retry-After header (4.3s)\r\n  ✔ retry › shouldRetry: works with TimeoutError (4.2s)\r\n  ✔ retry › retry - can provide retry as number (4.8s)\r\n  ✔ retry › respect 413 Retry-After with HTTP date (6.2s)\r\n  ─\r\n\r\n  headers › json option overrides `content-type` inherited from a Request input body\r\n\r\n  test\\headers.ts:200\r\n\r\n   199:                                                     \n   200:   t.is(headers['content-type'], 'application/json');\n   201: });                                                 \r\n\r\n  Difference (- actual, + expected):\n\n  - 'text/plain;charset=UTF-8'\n  + 'application/json'\r\n\r\n  › <anonymous> (test/headers.ts:200:4)\r\n\r\n  ─\r\n\r\n  1 test failed\r\n"
+      },
+      "diagnosis": {
+        "analysis": "**What the test is checking**\n\n```ts\n// Input is a Request that already has a body of type text/plain\nconst headers = await ky(\n    new Request(server.url, {method: 'POST', body: 'plain'}), // <-- inherits `content‑type: text/plain;charset=UTF‑8`\n    {json: {foo: true}}                                    // <-- we also ask ky to send JSON\n).json<IncomingHttpHeaders>();\n\nt.is(headers['content-type'], 'application/json');\n```\n\nThe expectation is that the **`json` option should always force the request’s\n`Content‑Type` header to be `application/json`**, even when the request object we\nare wrapping already carries a different `Content‑Type`. The test fails because\nthe header that finally reaches the server is still `text/plain;charset=UTF-8`.\n\n---\n\n### Where the behaviour comes from\n\nThe relevant code lives in **`source/core/Ky.ts`** (around line 553, shown in the\nexcerpt you posted):\n\n```ts\n// 1️⃣  Detect if the user explicitly set a Content‑Type in `options.headers`\nconst userProvidedContentType =\n    options.headers !== undefined && mergeHeaders({}, options.headers).has('content-type');\n\n... // later, after the request has been normalised\n\n// 2️⃣  Apply the `json` option\nif (this.#options.json !== undefined) {\n    this.#options.body = this.#options.stringifyJson?.(this.#options.json) ??\n                         JSON.stringify(this.#options.json);\n    // <-- this line is the problem\n    this.#options.headers.set(\n        'content-type',\n        this.#options.headers.get('content-type') ?? 'application/json'\n    );\n}\n```\n\n* **Step 1** only looks at `options.headers`.  \n  It **does not consider the headers that came from the input `Request`**.  \n  When we pass a `Request` whose `Content‑Type` is *text/plain*, those headers\n  are already merged into `this.#options.headers` **before** we reach step 2.\n\n* **Step 2** tries to set a default `Content‑Type` **only if the header is not\n  already present** (`this.#options.headers.get('content-type') ?? …`).  \n  Because the merged header already contains *text/plain*, the `??` branch is\n  never taken and the header stays unchanged.\n\nConsequently the request that reaches the server still carries the original\n`text/plain;charset=UTF-8` header, and the test observes the wrong value.\n\n---\n\n### Why the current “user‑provided” detection is insufficient\n\nThe intention of `userProvidedContentType` is to *skip* automatic overrides when\nthe caller explicitly set a custom `Content‑Type` via `options.headers`.  \nThat logic is correct, but the subsequent `json` handling must *ignore* the\n`Content‑Type` that was inherited from an existing `Request`. Otherwise the\n`json` shortcut is silently disabled whenever a wrapped request already has a\nbody (which is exactly the scenario exercised by the failing test).\n\n---\n\n### Minimal fix\n\n1. **Detect the “user‑provided” flag once, before the request headers are\n   merged** – that part can stay unchanged (it already checks `options.headers`).\n\n2. **When applying the `json` option, override the header *unless* the user\n   explicitly supplied one**.** In other words, treat the inherited header as\n   non‑user‑provided and replace it with `application/json`.\n\nA single‑line change does the job:\n\n```ts\n// Before (original)\nthis.#options.headers.set('content-type', this.#options",
+        "model": "openai/gpt-oss-120b"
+      },
+      "previous": "",
+      "transientStreak": 0,
+      "repaired": 1798008212049,
+      "verified": 1798008259280,
+      "fix": "36fd89baa4827990e59084815afa839f1cd533c8"
+    },
+    {
+      "seed": {
+        "sha": "91ea8a947747b406273df45777a62f2d91fef5c3",
+        "message": "Fix a search parameter removed with `undefined` staying in the input URL when a later layer re-adds it",
+        "patch": "seeds/ky/91ea8a9.patch",
+        "path": "source/utils/merge.ts",
+        "failing": [
+          "main › re-adding a key after an earlier deletion still removes it from the input URL",
+          "main › re-adding a key after an earlier deletion through .extend() still removes it from the input URL",
+          "main › merging a URLSearchParams layer that deleted and re-added a key keeps the re-added value"
+        ],
+        "pass": 1562,
+        "fixedHash": "69fe0ab320bd9713793e016179ec5efee2de7a32f29a5f783bcf096c1e0670eb",
+        "originalDiff": "diff --git a/source/utils/merge.ts b/source/utils/merge.ts\nindex 401cba8..8aa234f 100644\n--- a/source/utils/merge.ts\n+++ b/source/utils/merge.ts\n@@ -182,6 +182,7 @@ export const deletedParametersSymbol = Symbol('deletedParameters');\n \n const appendSearchParameters = (target: any, source: any): URLSearchParams => {\n \tconst result = new URLSearchParams() as URLSearchParams & {[deletedParametersSymbol]?: Set<string>};\n+\t// Deleted keys stay marked even when a later layer re-adds the key, so the key is still removed from the input URL before the re-added value is appended.\n \tconst deleted = new Set<string>();\n \n \tfor (const input of [target, source]) {\n@@ -190,11 +191,7 @@ const appendSearchParameters = (target: any, source: any): URLSearchParams => {\n \t\t}\n \n \t\tif (input instanceof URLSearchParams) {\n-\t\t\tfor (const [key, value] of input.entries()) {\n-\t\t\t\tresult.append(key, value);\n-\t\t\t\tdeleted.delete(key);\n-\t\t\t}\n-\n+\t\t\t// A merged `URLSearchParams` already applied its own deletions before any re-added entries, so its deletions only apply to what was merged before it.\n \t\t\tconst inputDeleted = (input as any)[deletedParametersSymbol] as Set<string> | undefined;\n \t\t\tif (inputDeleted) {\n \t\t\t\tfor (const key of inputDeleted) {\n@@ -202,6 +199,10 @@ const appendSearchParameters = (target: any, source: any): URLSearchParams => {\n \t\t\t\t\tdeleted.add(key);\n \t\t\t\t}\n \t\t\t}\n+\n+\t\t\tfor (const [key, value] of input.entries()) {\n+\t\t\t\tresult.append(key, value);\n+\t\t\t}\n \t\t} else if (Array.isArray(input)) {\n \t\t\tfor (const pair of input) {\n \t\t\t\tif (!Array.isArray(pair) || pair.length !== 2) {\n@@ -209,7 +210,6 @@ const appendSearchParameters = (target: any, source: any): URLSearchParams => {\n \t\t\t\t}\n \n \t\t\t\tresult.append(String(pair[0]), String(pair[1]));\n-\t\t\t\tdeleted.delete(String(pair[0]));\n \t\t\t}\n \t\t} else if (isObject(input)) {\n \t\t\tfor (const [key, value] of Object.entries(input)) {\n@@ -218,7 +218,6 @@ const appendSearchParameters = (target: any, source: any): URLSearchParams => {\n \t\t\t\t\tdeleted.add(key);\n \t\t\t\t} else {\n \t\t\t\t\tresult.append(key, String(value));\n-\t\t\t\t\tdeleted.delete(key);\n \t\t\t\t}\n \t\t\t}\n \t\t} else {\n@@ -226,7 +225,6 @@ const appendSearchParameters = (target: any, source: any): URLSearchParams => {\n \t\t\tconst parameters = new URLSearchParams(input);\n \t\t\tfor (const [key, value] of parameters.entries()) {\n \t\t\t\tresult.append(key, value);\n-\t\t\t\tdeleted.delete(key);\n \t\t\t}\n \t\t}\n \t}",
+        "patchHash": "b0a21bae21f79d9a380eeb0d69888b0ccc4eafd145454410edbd39c33a2eeb2d"
+      },
+      "due": 1798011250345,
+      "stage": "fixed",
+      "calls": 1,
+      "loops": 0,
+      "unchanged": 0,
+      "diff": "diff --git a/source/utils/merge.ts b/source/utils/merge.ts\nindex 35b2afc..9289ea4 100644\n--- a/source/utils/merge.ts\n+++ b/source/utils/merge.ts\n@@ -314,7 +314,6 @@ const appendSearchParameters = (target: any, source: any): URLSearchParams => {\n \t\t\t\t\tdeleted.add(key);\n \t\t\t\t} else {\n \t\t\t\t\tresult.append(key, String(entry));\n-\t\t\t\t\tdeleted.delete(key);\n \t\t\t\t}\n \t\t\t}\n \t\t} else {",
+      "usage": {
+        "openai/gpt-oss-120b": {
+          "tokens": 13128,
+          "requests": 4
+        }
+      },
+      "resets": [],
+      "verdict": "match",
+      "parent": "36fd89baa4827990e59084815afa839f1cd533c8",
+      "landing": "9edc22a48e4210d15982b33f26df0a447c1aa9b7",
+      "landed": 1798011251427,
+      "detected": 1798011298079,
+      "failure": {
+        "exitCode": 1,
+        "passed": false,
+        "files": [],
+        "output": "  ✘ [fail]: main › re-adding a key after an earlier deletion still removes it from the input URL\n  ✘ [fail]: main › re-adding a key after an earlier deletion through .extend() still removes it from the input URL\n  ✘ [fail]: main › merging a URLSearchParams layer that deleted and re-added a key keeps the re-added value\n3 failing test(s):\n\n## main › re-adding a key after an earlier deletion still removes it from the input URL\n  Difference (- actual, + expected):\n  -   '5',\n  +   '2',\n  -   '2',\n  test\\main.ts:2188\n   2187:   const url = new URL(await response.text(), server.url);\n   2188:   t.deepEqual(url.searchParams.getAll('page'), ['2']);\n   2189:   t.is(url.searchParams.get('keep'), '1');\n    [\n    ]\n› <anonymous> (test/main.ts:2188:4)\n\n## main › re-adding a key after an earlier deletion through .extend() still removes it from the input URL\n  Difference (- actual, + expected):\n  -   '5',\n  +   '2',\n  -   '2',\n  test\\main.ts:2206\n   2205:   const url = new URL(await response.text(), server.url);\n   2206:   t.deepEqual(url.searchParams.getAll('page'), ['2']);\n   2207: });\n    [\n    ]\n› <anonymous> (test/main.ts:2206:4)\n\n## main › merging a URLSearchParams layer that deleted and re-added a key keeps the re-added value\n  Difference (- actual, + expected):\n  -   '5',\n  +   '2',\n  -   '2',\n  test\\main.ts:2276\n   2275:   const url = new URL(await response.text(), server.url);\n   2276:   t.deepEqual(url.searchParams.getAll('page'), ['2']);\n   2277:   t.is(url.searchParams.get('other'), '3');\n    [\n    ]\n› <anonymous> (test/main.ts:2276:4)\n...[truncated]\n is set to 0 (274ms)\r\n  ✔ retry › shouldRetry: returns false - prevents retry (256ms)\r\n  ✔ retry › shouldRetry: error propagates if shouldRetry throws (253ms)\r\n  ✔ retry › shouldRetry: receives proper Error instance even for HTTPError (248ms)\r\n  ✔ retry › shouldRetry: error propagates if shouldRetry returns rejected Promise (246ms)\r\n  ✔ retry › body read errors that are not network errors are thrown unchanged (240ms)\r\n  ✔ retry › retry - numeric shorthand over an object does not rewrite nested user data with a `retry` key (301ms)\r\n  ✔ retry › retry - shorthand expansion does not rewrite nested user data with a `retry` key (301ms)\r\n  ✔ retry › streaming body POST succeeds when retry.limit is 0 (289ms)\r\n  ✔ retry › native body methods on the returned response are not wrapped (245ms)\r\n  ✔ retry › body read NetworkError runs beforeError hooks and is not retried (248ms)\r\n  ✔ retry › totalTimeout can be disabled via extend() (254ms)\r\n  ✔ retry › totalTimeout bounds hanging HTTPError body reads when timeout is disabled (256ms)\r\n  ✔ retry › totalTimeout bounds hanging HTTPError body reads when timeout is larger (255ms)\r\n  ✔ retry › totalTimeout bounds hanging HTTPError parseJson when timeout is disabled (255ms)\r\n  ✔ retry › retry - numeric `retry` in per-request options keeps object defaults (325ms)\r\n  ✔ retry › doesn't retry on 413 without Retry-After header (340ms)\r\n  ✔ retry › retry - extending an object `retry` with a number keeps custom status codes (330ms)\r\n  ✔ retry › QUERY retries by default (350ms)\r\n  ✔ retry › retry - extending an object `retry` with a number keeps the other options (336ms)\r\n  ✔ retry › undefined resets an inherited retry delay without changing the parent (360ms)\r\n  ✔ retry › totalTimeout with timeout: false - per-attempt disabled, total enabled (359ms)\r\n  ✔ retry › NetworkError wraps a connection dropped while reading the body through shortcuts (388ms)\r\n  ✔ retry › jitter works with custom delay function (432ms)\r\n  ✔ retry › a body failing after the body read timed out does not run beforeError hooks again (443ms)\r\n  ✔ retry › totalTimeout takes precedence over retry limit (504ms)\r\n  ✔ retry › shouldRetry: returns true cannot exceed totalTimeout budget (504ms)\r\n  ✔ retry › totalTimeout bounds a never-ending shouldRetry callback (503ms)\r\n  ✔ retry › totalTimeout with timeout: false - exceeds total budget (500ms)\r\n  ✔ retry › totalTimeout smaller than timeout - effective timeout is capped (513ms)\r\n  ✔ retry › totalTimeout works with ky.create() (512ms)\r\n  ✔ retry › timeout: false does not throw TimeoutError during retries (562ms)\r\n  ✔ retry › shouldRetry: combines with default status code logic when returning undefined (556ms)\r\n  ✔ retry › streaming body POST retries and succeeds when retry.limit is above 0 (589ms)\r\n  ✔ retry › retryOnTimeout: false (default) - does not retry on timeout (649ms)\r\n  ✔ retry › shouldRetry: precedence over retryOnTimeout (639ms)\r\n  ✔ retry › totalTimeout does not bound a beforeError hook (652ms)\r\n  ✔ retry › extending with retry undefined resets an inherited number (1s)\r\n  ✔ retry › extending with retry undefined resets an inherited object (1s)\r\n  ✔ retry › Retry-After delay is bounded by totalTimeout budget (1.1s)\r\n  ✔ retry › status code 500 (1.2s)\r\n  ✔ retry › retry options ignore undefined overrides and keep defaults (1.1s)\r\n  ✔ retry › shouldRetry: returns undefined - uses default retry logic (1.1s)\r\n  ✔ retry › shouldRetry: receives correct state object (1.1s)\r\n  ✔ retry › shouldRetry: custom business logic with HTTPError (1.1s)\r\n  ✔ retry › retryOnTimeout: each retry gets the full per-attempt timeout (1.1s)\r\n  ✔ retry › shouldRetry: works with synchronous function (1.1s)\r\n  ✔ retry › shouldRetry: non-boolean return values fall through to default logic (1.1s)\r\n  ✔ retry › shouldRetry: retryCount starts at 1 for first retry (1.1s)\r\n  ✔ retry › shouldRetry: handles Promise return value correctly (1.1s)\r\n  ✔ retry › network error (1.2s)\r\n  ✔ retry › respect retry methods (1.2s)\r\n  ✔ retry › jitter: custom function applies custom jitter (1.3s)\r\n  ✔ retry › a TimeoutError names the request that was actually sent (2s)\r\n  ✔ retry › RateLimit-Reset delay seconds are respected like Retry-After (2.3s)\r\n  ✔ retry › jitter is not applied when Retry-After header is present (2.2s)\r\n  ✔ retry › respect number of retries (2.4s)\r\n  ✔ retry › retry - extending a numeric `retry` with an object keeps the limit (2.4s)\r\n  ✔ retry › does retry on 408 with methods provided as array (2.4s)\r\n  ✔ retry › does retry on 408 with methods provided as uppercase array (2.4s)\r\n  ✔ retry › does retry on 408 with statusCodes provided as array (2.4s)\r\n  ✔ retry › each retry gets the full per-attempt timeout (not a shared budget) (3.2s)\r\n  ✔ retry › respect 413 Retry-After (4.3s)\r\n  ✔ retry › respect custom `afterStatusCodes` (500) with Retry-After header (4.3s)\r\n  ✔ retry › shouldRetry: works with TimeoutError (4.2s)\r\n  ✔ retry › retry - can provide retry as number (4.8s)\r\n  ✔ retry › respect 413 Retry-After with HTTP date (6.1s)\r\n  ─\r\n\r\n  main › re-adding a key after an earlier deletion still removes it from the input URL\r\n\r\n  test\\main.ts:2188\r\n\r\n   2187:   const url = new URL(await response.text(), server.url);\n   2188:   t.deepEqual(url.searchParams.getAll('page'), ['2']);   \n   2189:   t.is(url.searchParams.get('keep'), '1');               \r\n\r\n  Difference (- actual, + expected):\n\n    [\n  -   '5',\n  +   '2',\n  -   '2',\n    ]\r\n\r\n  › <anonymous> (test/main.ts:2188:4)\r\n\r\n\r\n\r\n  main › re-adding a key after an earlier deletion through .extend() still removes it from the input URL\r\n\r\n  test\\main.ts:2206\r\n\r\n   2205:   const url = new URL(await response.text(), server.url);\n   2206:   t.deepEqual(url.searchParams.getAll('page'), ['2']);   \n   2207: });                                                      \r\n\r\n  Difference (- actual, + expected):\n\n    [\n  -   '5',\n  +   '2',\n  -   '2',\n    ]\r\n\r\n  › <anonymous> (test/main.ts:2206:4)\r\n\r\n\r\n\r\n  main › merging a URLSearchParams layer that deleted and re-added a key keeps the re-added value\r\n\r\n  test\\main.ts:2276\r\n\r\n   2275:   const url = new URL(await response.text(), server.url);\n   2276:   t.deepEqual(url.searchParams.getAll('page'), ['2']);   \n   2277:   t.is(url.searchParams.get('other'), '3');              \r\n\r\n  Difference (- actual, + expected):\n\n    [\n  -   '5',\n  +   '2',\n  -   '2',\n    ]\r\n\r\n  › <anonymous> (test/main.ts:2276:4)\r\n\r\n  ─\r\n\r\n  3 tests failed\r\n"
+      },
+      "diagnosis": {
+        "analysis": "**What the tests are checking**\n\nAll three failing tests exercise the same situation:\n\n1. An *initial* request URL already contains a query string (`?page=5…`).\n2. The client is created with a **layer that deletes** the key (`page: undefined` or `extend({searchParams:{page:undefined}})`).\n3. A later layer **re‑adds** the same key with a new value (`page: '2'`).\n\nThe expected result is that the final request URL contains the *re‑added* value (`page=2`).  \nThe actual result is that the key is still removed, leaving the original value (`page=5`) or nothing at all. In the test output the array returned by `url.searchParams.getAll('page')` is `['5']` (or empty) while the expectation is `['2']`.\n\n**Where the logic lives**\n\nThe behaviour is implemented in two places:\n\n| File / line | Responsibility |\n|-------------|-----------------|\n| `source/core/Ky.ts` – `applySearch` (around line 289) | Takes the `searchParams` option supplied to a request and merges it with the URL that already contains a query string.  It handles plain objects, strings and `URLSearchParams`. |\n| `source/utils/merge.ts` – `appendSearchParameters` (around line 257) | Merges two *layers* of search‑parameter objects when `ky.extend()` is used. It creates a new `URLSearchParams` (`result`) and keeps a `deleted` `Set<string>` that records keys that have been marked for deletion (i.e. an `undefined` value). The comment in the source even admits the bug:  \n\n> “Deleted keys stay marked even when a later layer re‑adds the key, so the key is still removed from the input URL before the re‑added value is appended.”\n\nThe comment is exactly the description of the failing behaviour.\n\n**Why the tests fail**\n\n* When the first layer (`page: undefined`) is processed, `appendSearchParameters` adds the key name to `deleted`.\n* When the second layer (`page: '2'`) is processed, the code **never removes that key from `deleted`**, it only appends the new value to `result`.\n* Afterwards, `applySearch` (or the final `URLSearchParams` handling) loops over `deleted` and calls `deleteSearchParameter(url, key)`, which strips the key from the original request URL **before** the newly‑appended value is ever added.\n* Consequently the final URL ends up without the re‑added key, and the tests see the old value (`5`) or nothing.\n\n**Minimal fix**\n\nWe need to make `appendSearchParameters` forget a key as soon as a later layer supplies a concrete value for it. The easiest, safest change is to clear the entry from the `deleted` set whenever we append a value for that key.\n\n```ts\n// source/utils/merge.ts\nconst appendSearchParameters = (target: any, source: any): URLSearchParams => {\n    const result: MarkedSearchParameters = new URLSearchParams();\n    // Deleted keys stay marked even when a later layer re-adds the key,\n    // so the key is still removed from the input URL before the re-added value is appended.\n    const deleted = new Set<string>();\n\n    for (const input of [target, source]) {\n        if (input instanceof URLSearchParams) {\n            const inputDeleted = (input as MarkedSearchParameters)[deletedParametersSymbol];\n            if (inputDeleted) {\n                for (const key of inputDeleted) {\n                    result.delete(key);\n                    deleted.add(key);\n                }\n            }\n\n            for (const [key, value] of input.entries()) {\n                // *** NEW: if we are about to add a value for a key that was previously deleted,\n                // ***      we must forget that deletion.\n                if (deleted.has(key)) {\n                    deleted.delete(key);\n                }\n                result.append(key, value);\n            }\n        } else if (Array.isArray(input)) {\n            // (unchanged – array handling already respects deletions)\n            …\n        } else if (input && typeof input === 'object') {\n            // plain‑object handling (undefined → delete, otherwise append)\n            for (const [key, value] of Object.entries(input)) {\n                if (value === undefined) {\n                    result.delete(key);\n                    deleted.add(key);\n                } else {\n",
+        "model": "openai/gpt-oss-120b"
+      },
+      "previous": "",
+      "transientStreak": 0,
+      "repaired": 1798011519357,
+      "verified": 1798011566253,
+      "fix": "7f7c378b403773dc367e4da084847a9d5fb90c4b"
+    },
+    {
+      "seed": {
+        "sha": "fa9f6a7389369935557fd908f0998a24621adc73",
+        "message": "Fix `context` being `undefined` in `init` hooks",
+        "patch": "seeds/ky/fa9f6a7.patch",
+        "path": "source/core/Ky.ts",
+        "failing": [
+          "context › context defaults to empty object in init hooks"
+        ],
+        "pass": 1562,
+        "fixedHash": "55b543457694aa0e72344cb3e8f06b3543c7610a4bc61f45f3530b997cf72f03",
+        "originalDiff": "diff --git a/source/core/Ky.ts b/source/core/Ky.ts\nindex a918625..d44a146 100644\n--- a/source/core/Ky.ts\n+++ b/source/core/Ky.ts\n@@ -126,7 +126,8 @@ function cloneInitHookOptions(options: Options): Options {\n \tconst clonedOptions: Options = {\n \t\t...options,\n \t\tjson: cloneShallow(options.json),\n-\t\tcontext: cloneShallow(options.context)!,\n+\t\t// `context` is documented to always be an object in every hook, including `init`.\n+\t\tcontext: cloneShallow(options.context) ?? {},\n \t\theaders: cloneShallow(options.headers)!,\n \t\tsearchParams: cloneSearchParametersForInitHook(options.searchParams),\n \t};",
+        "patchHash": "7418da6682d0d87e40663d87bfff0fb321adcdb58fc85b0eaaa36a0c12cabfee"
+      },
+      "due": 1798014550345,
+      "stage": "fixed",
+      "calls": 1,
+      "loops": 0,
+      "unchanged": 0,
+      "diff": "diff --git a/source/core/Ky.ts b/source/core/Ky.ts\nindex 37435ed..264be51 100644\n--- a/source/core/Ky.ts\n+++ b/source/core/Ky.ts\n@@ -342,7 +342,7 @@ function cloneInitHookOptions(options: Options): InitOptions {\n \t\t...options,\n \t\t// `headers` starts as a plain object with lowercase names in `init` hooks, so hooks can add headers in place even when none were provided.\n \t\theaders: mergeHeaderContainers({}, options.headers ?? {}),\n-\t\tcontext: options.context && {...options.context},\n+\t\tcontext: options.context === undefined ? {} : options.context && {...options.context},\n \t\t// Deep-clone so init-hook mutations to nested values do not leak across requests, matching the nested `retry` cloning below.\n \t\tjson: cloneDeep(options.json),\n \t\tsearchParams: cloneSearchParameters(options.searchParams),",
+      "usage": {
+        "openai/gpt-oss-120b": {
+          "tokens": 2144,
+          "requests": 1
+        },
+        "qwen/qwen3.8-27b": {
+          "tokens": 3170,
+          "requests": 1
+        }
+      },
+      "resets": [],
+      "verdict": "different-but-passing",
+      "parent": "7f7c378b403773dc367e4da084847a9d5fb90c4b",
+      "landing": "8de91396eb33b82fdd4f16260799e438f87df5cf",
+      "landed": 1798014551648,
+      "detected": 1798014605072,
+      "failure": {
+        "exitCode": 1,
+        "passed": false,
+        "files": [],
+        "output": "  ✘ [fail]: context › context defaults to empty object in init hooks Rejected promise returned by test\n1 failing test(s):\n\n## context › context defaults to empty object in init hooks\n  TypeError {\n    message: 'Cannot set properties of undefined (setting \\'fromInit\\')',\n  TypeError: Cannot set properties of undefined (setting 'fromInit')\n  Rejected promise returned by test. Reason:\n  }\nat options (M:\\ky\\test\\context.ts:162:33)\nat Ky.create (M:\\ky\\source\\core\\Ky.ts:381:4)\nat createRequest (M:\\ky\\source\\index.ts:19:13)\nat ky (M:\\ky\\source\\index.ts:35:80)\nat <anonymous> (M:\\ky\\test\\context.ts:155:8)\nat Test.callFn (file:///M:/ky/node_modules/ava/lib/test.js:525:26)\nat Test.run (file:///M:/ky/node_modules/ava/lib/test.js:534:33)\nat Runner.runSingle (file:///M:/ky/node_modules/ava/lib/runner.js:280:33)\nat Runner.runTest (file:///M:/ky/node_modules/ava/lib/runner.js:362:30)\nat process.processTicksAndRejections (node:internal/process/task_queues:104:5)\n...[truncated]\nd retry limit when cloning request bodies (235ms)\r\n  ✔ retry › unused upload branches are cancelled after retrying a HTTP error (152ms)\r\n  ✔ retry › a retry after a timeout resends the complete request body (151ms)\r\n  ✔ retry › allows beforeRetry hooks to raise the retry limit (249ms)\r\n  ✔ retry › totalTimeout expires mid-delay between retries (221ms)\r\n  ✔ retry › only on defined status codes (307ms)\r\n  ✔ retry › not on POST (307ms)\r\n  ✔ retry › custom `afterStatusCodes` does not retry statuses missing from `statusCodes` (300ms)\r\n  ✔ retry › retry - numeric `retry: 0` in per-request options disables retries over object defaults (293ms)\r\n  ✔ retry › retry - extending an object `retry` with a number keeps `shouldRetry` (291ms)\r\n  ✔ retry › retry - `replaceOption` with a number replaces the whole object (290ms)\r\n  ✔ retry › doesn't retry on 413 with empty statusCodes and methods (285ms)\r\n  ✔ retry › doesn't retry on 413 with empty methods (281ms)\r\n  ✔ retry › doesn't retry when retry.limit is set to 0 (277ms)\r\n  ✔ retry › shouldRetry: returns false - prevents retry (258ms)\r\n  ✔ retry › shouldRetry: error propagates if shouldRetry throws (256ms)\r\n  ✔ retry › shouldRetry: receives proper Error instance even for HTTPError (251ms)\r\n  ✔ retry › shouldRetry: error propagates if shouldRetry returns rejected Promise (248ms)\r\n  ✔ retry › body read errors that are not network errors are thrown unchanged (238ms)\r\n  ✔ retry › retry - shorthand expansion does not rewrite nested user data with a `retry` key (299ms)\r\n  ✔ retry › retry - numeric shorthand over an object does not rewrite nested user data with a `retry` key (301ms)\r\n  ✔ retry › streaming body POST succeeds when retry.limit is 0 (287ms)\r\n  ✔ retry › totalTimeout can be overridden via extend() (250ms)\r\n  ✔ retry › totalTimeout bounds hanging HTTPError body reads when timeout is disabled (252ms)\r\n  ✔ retry › totalTimeout bounds hanging HTTPError body reads when timeout is larger (252ms)\r\n  ✔ retry › totalTimeout bounds hanging HTTPError parseJson when timeout is disabled (252ms)\r\n  ✔ retry › native body methods on the returned response are not wrapped (253ms)\r\n  ✔ retry › body read NetworkError runs beforeError hooks and is not retried (257ms)\r\n  ✔ retry › totalTimeout can be disabled via extend() (262ms)\r\n  ✔ retry › retry - numeric `retry` in per-request options keeps object defaults (331ms)\r\n  ✔ retry › doesn't retry on 413 without Retry-After header (346ms)\r\n  ✔ retry › retry - extending an object `retry` with a number keeps custom status codes (335ms)\r\n  ✔ retry › QUERY retries by default (357ms)\r\n  ✔ retry › retry - extending an object `retry` with a number keeps the other options (341ms)\r\n  ✔ retry › undefined resets an inherited retry delay without changing the parent (366ms)\r\n  ✔ retry › totalTimeout with timeout: false - per-attempt disabled, total enabled (366ms)\r\n  ✔ retry › NetworkError wraps a connection dropped while reading the body through shortcuts (394ms)\r\n  ✔ retry › jitter works with custom delay function (428ms)\r\n  ✔ retry › a body failing after the body read timed out does not run beforeError hooks again (435ms)\r\n  ✔ retry › totalTimeout takes precedence over retry limit (511ms)\r\n  ✔ retry › shouldRetry: returns true cannot exceed totalTimeout budget (512ms)\r\n  ✔ retry › totalTimeout bounds a never-ending shouldRetry callback (512ms)\r\n  ✔ retry › totalTimeout with timeout: false - exceeds total budget (511ms)\r\n  ✔ retry › totalTimeout smaller than timeout - effective timeout is capped (507ms)\r\n  ✔ retry › totalTimeout works with ky.create() (506ms)\r\n  ✔ retry › timeout: false does not throw TimeoutError during retries (574ms)\r\n  ✔ retry › shouldRetry: combines with default status code logic when returning undefined (565ms)\r\n  ✔ retry › streaming body POST retries and succeeds when retry.limit is above 0 (597ms)\r\n  ✔ retry › retryOnTimeout: false (default) - does not retry on timeout (644ms)\r\n  ✔ retry › shouldRetry: precedence over retryOnTimeout (634ms)\r\n  ✔ retry › totalTimeout does not bound a beforeError hook (664ms)\r\n  ✔ retry › extending with retry undefined resets an inherited number (1s)\r\n  ✔ retry › extending with retry undefined resets an inherited object (1s)\r\n  ✔ retry › Retry-After delay is bounded by totalTimeout budget (1.1s)\r\n  ✔ retry › retryOnTimeout: each retry gets the full per-attempt timeout (1.1s)\r\n  ✔ retry › status code 500 (1.2s)\r\n  ✔ retry › retry options ignore undefined overrides and keep defaults (1.1s)\r\n  ✔ retry › shouldRetry: returns undefined - uses default retry logic (1.1s)\r\n  ✔ retry › shouldRetry: receives correct state object (1.1s)\r\n  ✔ retry › shouldRetry: custom business logic with HTTPError (1.1s)\r\n  ✔ retry › shouldRetry: works with synchronous function (1.1s)\r\n  ✔ retry › shouldRetry: non-boolean return values fall through to default logic (1.1s)\r\n  ✔ retry › shouldRetry: retryCount starts at 1 for first retry (1.1s)\r\n  ✔ retry › shouldRetry: handles Promise return value correctly (1.1s)\r\n  ✔ retry › network error (1.2s)\r\n  ✔ retry › respect retry methods (1.2s)\r\n  ✔ retry › jitter: custom function applies custom jitter (1.3s)\r\n  ✔ retry › a TimeoutError names the request that was actually sent (2s)\r\n  ✔ retry › RateLimit-Reset delay seconds are respected like Retry-After (2.3s)\r\n  ✔ retry › jitter is not applied when Retry-After header is present (2.2s)\r\n  ✔ retry › respect number of retries (2.4s)\r\n  ✔ retry › retry - extending a numeric `retry` with an object keeps the limit (2.4s)\r\n  ✔ retry › does retry on 408 with methods provided as array (2.4s)\r\n  ✔ retry › does retry on 408 with methods provided as uppercase array (2.4s)\r\n  ✔ retry › does retry on 408 with statusCodes provided as array (2.4s)\r\n  ✔ retry › each retry gets the full per-attempt timeout (not a shared budget) (3.2s)\r\n  ✔ retry › shouldRetry: works with TimeoutError (4.2s)\r\n  ✔ retry › respect 413 Retry-After (4.3s)\r\n  ✔ retry › respect custom `afterStatusCodes` (500) with Retry-After header (4.3s)\r\n  ✔ retry › retry - can provide retry as number (4.8s)\r\n  ✔ retry › respect 413 Retry-After with HTTP date (6s)\r\n  ─\r\n\r\n  context › context defaults to empty object in init hooks\r\n\r\n  Rejected promise returned by test. Reason:\n\n  TypeError {\n    message: 'Cannot set properties of undefined (setting \\'fromInit\\')',\n  }\r\n\r\n  TypeError: Cannot set properties of undefined (setting 'fromInit')\n      at options (M:\\ky\\test\\context.ts:162:33)\n      at Ky.create (M:\\ky\\source\\core\\Ky.ts:381:4)\n      at createRequest (M:\\ky\\source\\index.ts:19:13)\n      at ky (M:\\ky\\source\\index.ts:35:80)\n      at <anonymous> (M:\\ky\\test\\context.ts:155:8)\n      at Test.callFn (file:///M:/ky/node_modules/ava/lib/test.js:525:26)\n      at Test.run (file:///M:/ky/node_modules/ava/lib/test.js:534:33)\n      at Runner.runSingle (file:///M:/ky/node_modules/ava/lib/runner.js:280:33)\n      at Runner.runTest (file:///M:/ky/node_modules/ava/lib/runner.js:362:30)\n      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)\r\n\r\n  ─\r\n\r\n  1 test failed\r\n"
+      },
+      "diagnosis": {
+        "analysis": "**Root Cause**\nThe test fails because the `context` option is not initialized as an empty object (`{}`) within the clone of the options passed to `init` hooks. Instead, it remains `undefined`. The test's assertion `options.context!['fromInit'] = true` causes a `TypeError` because JavaScript cannot set properties on `undefined`.\n\n**Source Location**\n`source/core/Ky.ts`, inside the `cloneInitHookOptions` function (around line 340).\n\n**Explanation**\nIn `Ky.create` (around line 361), the code determines which options to pass to `init` hooks:\n```typescript\nconst initHookOptions = initHooks.length > 0 ? cloneInitHookOptions(options) : options;\n```\nWhen `init` hooks exist, it calls `cloneInitHookOptions`. The purpose of this function is to create a snapshot of the options so that mutations made inside `init` hooks (especially `context`) do not pollute the shared defaults or leak across subsequent requests.\n\nHowever, the standard option normalization (which explicitly sets `context: options.context ?? {}`) happens later, inside the `Ky` constructor (around line 497). The `cloneInitHookOptions` function likely performs a shallow clone or specific deep clone of properties like `headers`, `hooks`, `retry`, etc., but it **does not** apply the default `context: {}`. Consequently, if `options.context` was originally `undefined` (as in the test case), the object passed to the `init` hooks has `context: undefined`.\n\nThe test `context defaults to empty object in init hooks` relies on the documented behavior that `context` is always an object, allowing hooks to safely add properties. Since the code fails to default it before passing to hooks, the assertion fails.\n\n**Minimal Fix**\nModify `cloneInitHookOptions` in `source/core/Ky.ts` to ensure `context` is initialized to an empty object if it is not already a non-array object.\n\n```typescript\n// Inside cloneInitHookOptions in source/core/Ky.ts\nfunction cloneInitHookOptions(options: Options): InitOptions {\n\tconst clonedOptions = {\n\t\t// ... existing clone logic ...\n\t};\n\t\n\t// Ensure context is an object for init hooks\n\tif (!isNonArrayObject(options.context)) {\n\t\tclonedOptions.context = {};\n\t} \n\t// else keep existing context (or clone it if deep cloning is required for isolation)\n\t\n\treturn clonedOptions;\n}\n```\n\nAlternatively, if `cloneInitHookOptions` returns a standard object where you can comfortably add defaults before returning, simply add:\n```typescript\nclonedOptions.context = options.context ?? {};\n```\n(Ensure this doesn't violate any existing deep-cloning logic for the context object itself if context isolation is a concern, but the primary requirement is that it is not `undefined`).",
+        "model": "qwen/qwen3.8-27b"
+      },
+      "previous": "",
+      "transientStreak": 0,
+      "repaired": 1798014641721,
+      "verified": 1798014688253,
+      "fix": "091fe869f55f845a44ee9cba2c8e9b43957d7911"
+    }
+  ],
+  "base": "1feef4d0774c3704a5bf1e36f3c9f4e10367b72a",
+  "head": "091fe869f55f845a44ee9cba2c8e9b43957d7911",
+  "checks": [
+    {
+      "at": 1797991494056,
+      "head": "1feef4d0774c3704a5bf1e36f3c9f4e10367b72a",
+      "result": "baseline: 1562 passed"
+    },
+    {
+      "at": 1797991539066,
+      "head": "f6ca8dbfbdde375ff28257bd2a38d92eaeb36033",
+      "result": "detect: exit 1: http-error › HTTPError#data decodes application/json as UTF-8 regardless of charset; http-error › HTTPError#data decodes application/problem+json as UTF-8 regardless of charset"
+    },
+    {
+      "at": 1797991733064,
+      "head": "f6ca8dbfbdde375ff28257bd2a38d92eaeb36033",
+      "result": "verify: 1562 passed"
+    },
+    {
+      "at": 1797992078059,
+      "head": "4e9efc6c0382870b70d7ba97fa0924d57cd22fea",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1797992422058,
+      "head": "4e9efc6c0382870b70d7ba97fa0924d57cd22fea",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1797992768053,
+      "head": "4e9efc6c0382870b70d7ba97fa0924d57cd22fea",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1797993116071,
+      "head": "4e9efc6c0382870b70d7ba97fa0924d57cd22fea",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1797993464064,
+      "head": "4e9efc6c0382870b70d7ba97fa0924d57cd22fea",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1797993815072,
+      "head": "4e9efc6c0382870b70d7ba97fa0924d57cd22fea",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1797994164061,
+      "head": "4e9efc6c0382870b70d7ba97fa0924d57cd22fea",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1797994514105,
+      "head": "4e9efc6c0382870b70d7ba97fa0924d57cd22fea",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1797994800096,
+      "head": "7cfd9b65f41fe834c266faadcc252c3381a48c41",
+      "result": "detect: exit 1: stream › empty response body completes download progress; stream › empty request body completes upload progress"
+    },
+    {
+      "at": 1797995005066,
+      "head": "7cfd9b65f41fe834c266faadcc252c3381a48c41",
+      "result": "verify: 1562 passed"
+    },
+    {
+      "at": 1797995351067,
+      "head": "3e7450c12e15ebcb396bbefc468d0690afa0f1e5",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1797995695063,
+      "head": "3e7450c12e15ebcb396bbefc468d0690afa0f1e5",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1797996039060,
+      "head": "3e7450c12e15ebcb396bbefc468d0690afa0f1e5",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1797996383058,
+      "head": "3e7450c12e15ebcb396bbefc468d0690afa0f1e5",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1797996727050,
+      "head": "3e7450c12e15ebcb396bbefc468d0690afa0f1e5",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1797997067051,
+      "head": "3e7450c12e15ebcb396bbefc468d0690afa0f1e5",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1797997411048,
+      "head": "3e7450c12e15ebcb396bbefc468d0690afa0f1e5",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1797997755049,
+      "head": "3e7450c12e15ebcb396bbefc468d0690afa0f1e5",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1797998095078,
+      "head": "60b9abeecb38aa6c306eebf4890476d752c8f921",
+      "result": "detect: exit 1: main › json merging replaces arrays with objects; main › json merging replaces arrays with objects in nested properties"
+    },
+    {
+      "at": 1797998296060,
+      "head": "60b9abeecb38aa6c306eebf4890476d752c8f921",
+      "result": "verify: 1562 passed"
+    },
+    {
+      "at": 1797998643067,
+      "head": "20eab292fb3ee812bc2153aeb7228b22885d384e",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1797998991068,
+      "head": "20eab292fb3ee812bc2153aeb7228b22885d384e",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1797999340069,
+      "head": "20eab292fb3ee812bc2153aeb7228b22885d384e",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1797999689064,
+      "head": "20eab292fb3ee812bc2153aeb7228b22885d384e",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1798000038059,
+      "head": "20eab292fb3ee812bc2153aeb7228b22885d384e",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1798000387078,
+      "head": "20eab292fb3ee812bc2153aeb7228b22885d384e",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1798000734069,
+      "head": "20eab292fb3ee812bc2153aeb7228b22885d384e",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1798001082058,
+      "head": "20eab292fb3ee812bc2153aeb7228b22885d384e",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1798001398082,
+      "head": "2ef22067a2faf37b388b1a3b6ac3ce2991932046",
+      "result": "detect: exit 1: main › parseJson option with response.json() and onDownloadProgress; main › parseJson receives the request and the streamed response with onDownloadProgress; main › parseJson option is kept by response.clone(); response-consumption › redirected progress clones retain metadata and use their own parser response context"
+    },
+    {
+      "at": 1798001667064,
+      "head": "2ef22067a2faf37b388b1a3b6ac3ce2991932046",
+      "result": "verify: 1562 passed"
+    },
+    {
+      "at": 1798002016055,
+      "head": "6b7861db83caaddf1456e40ae7fdd4ab078fb66e",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1798002364065,
+      "head": "6b7861db83caaddf1456e40ae7fdd4ab078fb66e",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1798002712060,
+      "head": "6b7861db83caaddf1456e40ae7fdd4ab078fb66e",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1798003060071,
+      "head": "6b7861db83caaddf1456e40ae7fdd4ab078fb66e",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1798003408066,
+      "head": "6b7861db83caaddf1456e40ae7fdd4ab078fb66e",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1798003756073,
+      "head": "6b7861db83caaddf1456e40ae7fdd4ab078fb66e",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1798004103064,
+      "head": "6b7861db83caaddf1456e40ae7fdd4ab078fb66e",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1798004449062,
+      "head": "6b7861db83caaddf1456e40ae7fdd4ab078fb66e",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1798004702079,
+      "head": "7f5a2a3841f4940f78a34f857beaf1f5235b5505",
+      "result": "detect: exit 1: fetch › the timeout of a synchronously throwing attempt does not abort a retried attempt that reads its body late; fetch › the timeout of a synchronously throwing attempt does not abort the retried attempt"
+    },
+    {
+      "at": 1798004900060,
+      "head": "7f5a2a3841f4940f78a34f857beaf1f5235b5505",
+      "result": "verify: 1562 passed"
+    },
+    {
+      "at": 1798005248082,
+      "head": "08318b21210e1bc499539df6b0c8d05683eb5da4",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1798005594056,
+      "head": "08318b21210e1bc499539df6b0c8d05683eb5da4",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1798005940065,
+      "head": "08318b21210e1bc499539df6b0c8d05683eb5da4",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1798006286058,
+      "head": "08318b21210e1bc499539df6b0c8d05683eb5da4",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1798006632065,
+      "head": "08318b21210e1bc499539df6b0c8d05683eb5da4",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1798006978065,
+      "head": "08318b21210e1bc499539df6b0c8d05683eb5da4",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1798007324061,
+      "head": "08318b21210e1bc499539df6b0c8d05683eb5da4",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1798007670061,
+      "head": "08318b21210e1bc499539df6b0c8d05683eb5da4",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1798007999084,
+      "head": "9d4c9225c720d82951bd5efe361a2d3b537beee4",
+      "result": "detect: exit 1: headers › json option overrides `content-type` inherited from a Request input body"
+    },
+    {
+      "at": 1798008259057,
+      "head": "9d4c9225c720d82951bd5efe361a2d3b537beee4",
+      "result": "verify: 1562 passed"
+    },
+    {
+      "at": 1798008607056,
+      "head": "36fd89baa4827990e59084815afa839f1cd533c8",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1798008953063,
+      "head": "36fd89baa4827990e59084815afa839f1cd533c8",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1798009299055,
+      "head": "36fd89baa4827990e59084815afa839f1cd533c8",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1798009645067,
+      "head": "36fd89baa4827990e59084815afa839f1cd533c8",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1798009991051,
+      "head": "36fd89baa4827990e59084815afa839f1cd533c8",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1798010337048,
+      "head": "36fd89baa4827990e59084815afa839f1cd533c8",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1798010683059,
+      "head": "36fd89baa4827990e59084815afa839f1cd533c8",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1798011029068,
+      "head": "36fd89baa4827990e59084815afa839f1cd533c8",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1798011298079,
+      "head": "9edc22a48e4210d15982b33f26df0a447c1aa9b7",
+      "result": "detect: exit 1: main › re-adding a key after an earlier deletion still removes it from the input URL; main › re-adding a key after an earlier deletion through .extend() still removes it from the input URL; main › merging a URLSearchParams layer that deleted and re-added a key keeps the re-added value"
+    },
+    {
+      "at": 1798011566053,
+      "head": "9edc22a48e4210d15982b33f26df0a447c1aa9b7",
+      "result": "verify: 1562 passed"
+    },
+    {
+      "at": 1798011914065,
+      "head": "7f7c378b403773dc367e4da084847a9d5fb90c4b",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1798012260064,
+      "head": "7f7c378b403773dc367e4da084847a9d5fb90c4b",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1798012607064,
+      "head": "7f7c378b403773dc367e4da084847a9d5fb90c4b",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1798012953062,
+      "head": "7f7c378b403773dc367e4da084847a9d5fb90c4b",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1798013299067,
+      "head": "7f7c378b403773dc367e4da084847a9d5fb90c4b",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1798013645064,
+      "head": "7f7c378b403773dc367e4da084847a9d5fb90c4b",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1798013991061,
+      "head": "7f7c378b403773dc367e4da084847a9d5fb90c4b",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1798014337057,
+      "head": "7f7c378b403773dc367e4da084847a9d5fb90c4b",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1798014605072,
+      "head": "8de91396eb33b82fdd4f16260799e438f87df5cf",
+      "result": "detect: exit 1: context › context defaults to empty object in init hooks"
+    },
+    {
+      "at": 1798014688053,
+      "head": "8de91396eb33b82fdd4f16260799e438f87df5cf",
+      "result": "verify: 1562 passed"
+    },
+    {
+      "at": 1798015036069,
+      "head": "091fe869f55f845a44ee9cba2c8e9b43957d7911",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1798015382056,
+      "head": "091fe869f55f845a44ee9cba2c8e9b43957d7911",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1798015728066,
+      "head": "091fe869f55f845a44ee9cba2c8e9b43957d7911",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1798016074068,
+      "head": "091fe869f55f845a44ee9cba2c8e9b43957d7911",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1798016420054,
+      "head": "091fe869f55f845a44ee9cba2c8e9b43957d7911",
+      "result": "idle: 1562 passed"
+    },
+    {
+      "at": 1798016697057,
+      "head": "091fe869f55f845a44ee9cba2c8e9b43957d7911",
+      "result": "final: 1562 passed"
+    }
+  ],
+  "needsHuman": [
+    "Check ky SonarQube result"
+  ],
+  "branchNote": "SonarQube's \"main\" branch for ayuschmishra_ky holds nightshift-target's code, not the repo's main: the SonarQube Cloud free plan does not return results for other branches.",
+  "sonar": {
+    "status": "ok",
+    "qualityGate": "ERROR",
+    "bugs": "1",
+    "codeSmells": "1",
+    "vulnerabilities": "0",
+    "dashboardUrl": "https://sonarcloud.io/dashboard?id=ayuschmishra_ky"
+  },
+  "commits": "091fe86 Fix failing tests (8)\n8de9139 Update library implementation (8)\n7f7c378 Fix failing tests (7)\n9edc22a Update library implementation (7)\n36fd89b Fix failing tests (6)\n9d4c922 Update library implementation (6)\n08318b2 Fix failing tests (5)\n7f5a2a3 Update library implementation (5)\n6b7861d Fix failing tests (4)\n2ef2206 Update library implementation (4)\n20eab29 Fix failing tests (3)\n60b9abe Update library implementation (3)\n3e7450c Fix failing tests (2)\n7cfd9b6 Update library implementation (2)\n4e9efc6 Fix failing tests (1)\nf6ca8db Update library implementation (1)",
+  "finished": 1798016771510
+}
