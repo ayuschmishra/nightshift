@@ -1,4 +1,4 @@
-# Good morning. 8 bugs landed overnight, 8 are fixed.
+# Good morning. 8 bugs landed while nobody was watching, 8 are fixed.
 
 **7h 2m unattended | 0 restarts | 4.3 min average from landing to verified fix | 1,562 tests passing at the end**
 
