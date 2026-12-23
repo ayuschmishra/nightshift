@@ -156,6 +156,8 @@ one patch at a time, runs both full suites, checks distinct named failures and r
 
 The full unattended run (7h 2m, 8 of 8 seeded bugs fixed, 0 restarts) is in [runs/proof/overnight-run-20261223-073410](runs/proof/overnight-run-20261223-073410/report.md). Its final SonarQube scan of ky failed the quality gate on one condition, new-code coverage (0%), because nightshift does not send ky's test coverage to SonarQube.
 
+**Short version:** [one-screen morning summary](docs/morning-summary.md).
+
 ### Known limits of this run
 
 - **Omega's diagnosis is advice, not the final word.** For bug 7 (`91ea8a9`) it suggested the wrong fix. Tirion still repaired the bug correctly, and nightshift only counted it as fixed after all 1,562 tests passed.
